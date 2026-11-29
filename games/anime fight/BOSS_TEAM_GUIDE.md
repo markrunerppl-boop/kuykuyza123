@@ -7,15 +7,15 @@
 
 ## 📌 1. กฎการซ้อนทับของไอเทมและดีบัฟ (Stacking Rules)
 
-ยึดตามหลักของเกม: **"อันไหนเกมไม่ได้เขียนว่า `stacks` แปลว่าไม่ทับกัน"**
+ยึดตามหลักของเกม: **"อันไหนเกมไม่ได้เขียนว่าห้ามทับ แปลว่าใส่ซ้ำ 5 ชิ้นเพื่อซ้อนบัฟทีมได้"**
 
-| ประเภท | ทับกันได้ไหม? | รายละเอียด & วิธีจัดของให้คุ้มสุด |
+| ประเภท | ใส่ซ้ำได้ไหม? | รายละเอียด & วิธีจัดของให้คุ้มสุด |
 | :--- | :---: | :--- |
-| **Personal Stats** (`Crit`, `CritDmg`, `AtkSpd`, `Dodge`, `Lifesteal`, `BossDmg`, `Cleave`) | ✅ **ใช้ได้ทุกคน** | เป็นค่าติดตัวผู้ถือแต่ละคน ใส่ซ้ำหลายตัวได้ตามปกติ (เช่น `ScissorBlade` +30% Crit/+60% CritDmg, `GodspeedTop` +100% AtkSpd Ramp, `AntiMagicDemonSword` +80% Boss Dmg) |
-| **DoT Stacks** (`Burn`, `Poison`) | ✅ **ทับกันได้ (`stacks`)** | เกมระบุชัดว่า `stacks, until death` (เช่น `Sin of Pride`, `Flame Hero`, `InfernoKatana`, `TwinShadowFangs`, `MustangIgnitionGloves`) |
-| **Team Aura** (`All allies gain ...`) | ❌ **ไม่ทับ (ใส่ 1 ใบพอ)** | เช่น `StarPlatinumCap` (+12% AtkSpd, +12% Dmg), `RoseprismBow` (+8% Dmg), `PowerScouter` (+12% Dmg), `PonzusBeehiveHat` (+15% ManaGain, +8% Dmg) — **ใส่แค่ 1 ใบในทีมก็พอ** ที่เหลือให้ใส่หมวก/อาวุธทำดาเมจส่วนตัว |
-| **Healing Cut** (`Wound`, `Despair`, `Poison`) | ❌ **ไม่ทับ (นับค่าสูงสุด)** | เกมระบุชัด: `the strongest healing cut on a unit counts, they don't add up` (`GrinningSkullMask` 50% > `NightHawkGreatsword` 50% > `Chainsaw Devil` / `TwinShadowFangs` 40%) |
-| **Sunder** (`+15%` / `+12%` Dmg Taken) | ❌ **ดีบัฟไม่ทับ** | ดีบัฟ Sunder บนเป้าหมายนับแค่ค่าสูงสุด (`ScissorBlade` 15%) แต่ **Stats ส่วนตัว (+30% Crit, +60% CritDmg)** ของ `ScissorBlade` ยังทำงานให้ผู้ถือทุกคน |
+| **Team Aura** (`StarPlatinumCap`, `RoseprismBow`, `PowerScouter`, `StrawHat`, `FireFistHat`) | ✅ **ซ้อนได้ 5 ชิ้น** | เกมไม่ได้ระบุว่าห้ามทับ → ใส่ **`StarPlatinumCap` 5 ใบ** เพื่อซ้อนให้ทั้งทีมได้ **+60% Attack Speed, +60% Damage** (+20% Crit ส่วนตัว) |
+| **Personal Stats** (`Crit`, `CritDmg`, `AtkSpd`, `Dodge`, `Lifesteal`, `BossDmg`) | ✅ **ซ้อนได้ 5 ชิ้น** | เช่น `GodspeedTop` x5 (+30% Dodge, +100% AtkSpd Ramp), `ScissorBlade` (+30% Crit, +60% CritDmg, Sunder +15% Dmg Taken) |
+| **DoT Stacks** (`Burn`, `Poison`) | ✅ **ทับกันได้ (`stacks`)** | เกมระบุชัดว่า `stacks, until death` (`Sin of Pride`, `Flame Hero`, `InfernoKatana`, `TwinShadowFangs`) |
+| **Healing Cut** (`GrinningSkullMask`, `NightHawkGreatsword`, `Wound`, `Poison`) | ❌ **ห้ามทับ (ใส่ 1 ชิ้นพอ)** | เกมระบุชัดในโค้ด: `the strongest healing cut on a unit counts, they don't add up` (`GrinningSkullMask` 50% > `Chainsaw Devil` 40%) |
+| **Team Save** (`MoonpetalBattleDress`) | ❌ **1 ครั้ง/ตัว/ชั้น** | เกมระบุชัด: `each unit can be saved once a floor` — ใส่แค่ **1 ใบ** ก็ช่วยเซฟเพื่อนร่วมทีมทุกคนได้คนละ 1 ครั้ง |
 
 ---
 
@@ -47,27 +47,27 @@
 > - **ตัวล้าง Wave (1 ช่อง):** `Gilgamesh` (เคลียร์ลูกน้อง 50+ ตัว + `Enkidu` ลดดาเมจบอส 30%)  
 > - **ตัวประคองทีม (1 ช่องสำหรับ Hard/Impossible):** `Tsunade` (ฮีลทั้งทีม + Katsuyu 3% HP/s) — *สำหรับ Easy สามารถถอด Tsunade ออกใส่ DPS เต็ม 5 ตัวได้เลย*
 
-### สูตรการจัดของแบบ "ไม่เสียช่องซ้ำซ้อน" (Optimal Non-Stacking Loadout)
-- **หมวก (`Hat`) — ห้ามใส่ `StarPlatinumCap` เกิน 1 ใบ:**
-  - **1 ใบให้ Support (`Tsunade`):** `StarPlatinumCap` (ให้ Aura +12% AtkSpd & +12% Dmg ทั้งทีม)
-  - **4 ใบให้ DPS หน้า:** เลือกตามบอสระหว่าง `HornedVoidCrown` (+15% Crit, +40% CritDmg, +35% Spd หลังสกิล), `EclipseCommandersCrown` (+20% Crit <50% HP + ชุบเงาลูกน้อง), `BerserkerHelmet` (ดูดเลือด 10% + อมตะ 2s/Frenzy), `GrinningSkullMask` (**ต้องมี 1 ใบ** สำหรับ DIO / Chainsaw Man เพื่อตัดฮีล 50% + ลดดาเมจบอส 12%)
-- **อาวุธ (`Weapon`):**
-  - **1–2 เล่ม:** `ScissorBlade` (เลี้ยง Sunder +15% Dmg Taken + ได้ +30% Crit/+60% CritDmg)
-  - **ตัวตีบอสเดี่ยวหลัก (Sin of Pride / Chainsaw Devil):** `AntiMagicDemonSword` (+80% Boss/Elite Dmg!) หรือ `ScissorBlade` (ถ้าเน้น Crit สูงสุด) หรือ `Kabutowari` (สำหรับ Saber Alter / บอสที่มี Damage Reduction)
-  - **Support (`Tsunade`):** `RoseprismBow` (ฮีลตัวเลือดน้อยสุด + ล้างดีบัฟ + Aura +8% Dmg ทั้งทีม)
-- **เสื้อ (`Clothing`):**
-  - **สายสปีดรัน (DPS หลักที่ยืนไหว):** `GodspeedTop` (+30% Dodge, -12% Dmg Taken, +3% AtkSpd/s สูงสุด +100%)
-  - **ตัวหลัง/กันตาย (สำหรับ Hard/Impossible):** `MoonpetalBattleDress` (1 ใบกันตายทั้งทีมเหลือ 1 HP อมตะ 1.5s) หรือ `StarfallArcherUniform` (บล็อก 3 ฮิต + เริ่ม 30% Mana)
+### สูตรการจัดของแบบ "Stack Team Buff สูงสุด" (5 ชิ้นซ้ำได้ถ้าไม่ห้ามทับ)
+- **หมวก (`Hat`) — `StarPlatinumCap` x5:**
+  - ซ้อนบัฟทั้งทีมรวม **+60% Attack Speed, +60% Damage** และทุกคนได้ +20% Crit Chance
+  - *(ข้อยกเว้น: หากสู้บอสฮีลหนักอย่าง `Chainsaw Man` แล้วตัดฮีล 40% ของ `Chainsaw Devil` ไม่พอ ให้เปลี่ยนหมวก 1 ใบเป็น `GrinningSkullMask` เพื่อตัดฮีล 50% เพราะ Healing Cut ไม่ทับกัน)*
+- **อาวุธ (`Weapon`) — `ScissorBlade` x4 + `RoseprismBow` x1:**
+  - **4 ตัวหน้า (`Sin of Pride`, `Chainsaw Devil` x2, `Gilgamesh`):** ใส่ `ScissorBlade` ครบ 4 ชิ้น (+30% Crit, +60% CritDmg, ซ้อน Sunder +15% Dmg Taken)
+  - **ช่อง 5 (`Tsunade`):** ใส่ `RoseprismBow` (ฮีลตัวเจ็บสุด + ล้างดีบัฟ + บัฟทีม +8% Damage)
+  - *(ตัวเลือกสำหรับสาย `Easy` ที่ไม่ต้องฮีล: ถอด `Tsunade` + `RoseprismBow` ออก แล้วใส่ `ScissorBlade` ครบ 5 ช่อง)*
+- **เสื้อ (`Clothing`) — `GodspeedTop` x5:**
+  - +30% Dodge, -12% Dmg Taken, +3% AtkSpd/s (สูงสุด +100%) ครบทั้ง 5 ตัว
+  - *(ข้อยกเว้น: ด่านที่ห้ามตายอย่าง `Sung Jinwoo` / `Adult Gon` สามารถเปลี่ยนเสื้อ 1 ตัวเป็น `MoonpetalBattleDress` เพื่อกันตายทั้งทีม 1 ครั้ง/ตัว)*
 
 ### ตารางสรุปทีมสำหรับบอสทั้ง 6 ตัว (ระดับ Impossible / Hard)
-| บอส | ทีม 5 ตัวแนะนำ | คีย์ไอเทมที่ต้องมี (1 ชิ้นต่อทีม) | หมายเหตุปรับสำหรับระดับ Easy |
+| บอส | ทีม 5 ตัวแนะนำ | ของใส่ชุดหลัก (Stack 5 ชิ้น) | จุดปรับเฉพาะทางของบอส & ระดับ Easy |
 | :--- | :--- | :--- | :--- |
-| **DIO** *(พิสูจน์แล้ว 1:09)* | `Sin of Pride`, `Chainsaw Devil` x2, `Gilgamesh`, `Tsunade` | `GrinningSkullMask` (1), `StarPlatinumCap` (1), `RoseprismBow` (1), `ScissorBlade` (1–4) + `AntiMagicDemonSword` (ตัวหลัก), `GodspeedTop` (4–5) | ถอด `Tsunade` ใส่ `Frost Captain` / `Resurreccion` + `GodspeedTop` x5 |
-| **Sung Jinwoo** | `Sin of Pride`, `Chainsaw Devil` x2, `Gilgamesh`, `Tsunade` | `MoonpetalBattleDress` (1–2 กันตายห้ามโดน Arise), `StarPlatinumCap` (1), `RoseprismBow` (1) | ใส่ AoE หนัก (`Gilgamesh` + `Frost Captain`) เคลียร์เงาไวๆ |
-| **Dark Wing** | `Sin of Pride`, `Chainsaw Devil`, `Gilgamesh`, `Frost Captain (Bankai)`, `Tsunade` | เน้น HitAll/AoE ล้างลูกน้องเปิดเกราะ 60% + `MoonpetalBattleDress` กัน Lanza Storm | ถอด `Tsunade` ใส่ `Chainsaw Devil` ตัวที่ 2 |
-| **Adult Gon** | `Sin of Pride`, `Chainsaw Devil` x2, `Gilgamesh`, `Tsunade` | `MoonpetalBattleDress` + `BerserkerHelmet` ให้ตัวเลือดสูงสุดกัน Rock ไหลข้ามตัว | ถอด `Tsunade` เน้นเบิร์สช่วง < 30% HP |
-| **Saber Alter** | `Sin of Pride`, `Chainsaw Devil` x2, `Gilgamesh`, `Tsunade` | `Kabutowari` (ทะลุเกราะ Mana Burst 40%) + `BerserkerHelmet` (ดูดเลือดแทน Revive ที่โดนปิด) | ถอด `Tsunade` ใส่ `Resurreccion` |
-| **Chainsaw Man** | `Sin of Pride`, `Chainsaw Devil` x2, `Gilgamesh`, `Tsunade` | **บังคับ `GrinningSkullMask` (ตัดฮีล 50%)** + `MoonpetalBattleDress` (ห้ามใครตายไม่งั้นบอสฮีล 6% HP) | คง `GrinningSkullMask` ไว้เสมอแล้วอัด DPS 5 ตัว |
+| **DIO** *(พิสูจน์แล้ว 1:09)* | `Sin of Pride`, `Chainsaw Devil` x2, `Gilgamesh`, `Tsunade` | `ScissorBlade` x4 + `RoseprismBow`, `StarPlatinumCap` x5, `GodspeedTop` x5 | **เซ็ตนี้ดีที่สุดแล้วสำหรับ Impossible** / ระดับ **Easy**: ถอด `Tsunade` ใส่ `Frost Captain` + `ScissorBlade` x5 |
+| **Sung Jinwoo** | `Sin of Pride`, `Chainsaw Devil` x2, `Gilgamesh`, `Tsunade` | เหมือน DIO (เปลี่ยนเสื้อ `Gilgamesh` เป็น `MoonpetalBattleDress` x1) | ห้ามมีตัวตายเพื่อกัน `Arise` / ระดับ **Easy**: ใส่ AoE เต็ม 5 ตัว |
+| **Dark Wing** | `Sin of Pride`, `Chainsaw Devil`, `Gilgamesh`, `Frost Captain (Bankai)`, `Tsunade` | `ScissorBlade` x4 + `RoseprismBow`, `StarPlatinumCap` x5, `GodspeedTop` x5 | เน้น HitAll/AoE ล้างลูกน้องเปิดเกราะ 60% / ระดับ **Easy**: ถอด `Tsunade` ใส่ `Chainsaw Devil` ตัวที่ 2 |
+| **Adult Gon** | `Sin of Pride`, `Chainsaw Devil` x2, `Gilgamesh`, `Tsunade` | เหมือน DIO (ใส่ `MoonpetalBattleDress` x1 ให้ตัวหลังกัน Rock ไหล) | ระดับ **Easy**: ถอด `Tsunade` เน้นเบิร์สช่วง < 30% HP |
+| **Saber Alter** | `Sin of Pride`, `Chainsaw Devil` x2, `Gilgamesh`, `Tsunade` | เหมือน DIO (หรือเปลี่ยนอาวุธตัวหลัก 1–2 ชิ้นเป็น `Kabutowari` ทะลุเกราะ 40%) | โดนปิด Revive ต้องพึ่งฮีลสดจาก `Tsunade` + `RoseprismBow` |
+| **Chainsaw Man** | `Sin of Pride`, `Chainsaw Devil` x2, `Gilgamesh`, `Tsunade` | เหมือน DIO + เปลี่ยนหมวก 1 ใบเป็น `GrinningSkullMask` (ตัดฮีล 50%) + `MoonpetalBattleDress` x1 | ห้ามใครตายไม่งั้นบอสฮีล 6% Max HP / ระดับ **Easy**: คง `GrinningSkullMask` ไว้ 1 ใบ |
 
 ---
 
