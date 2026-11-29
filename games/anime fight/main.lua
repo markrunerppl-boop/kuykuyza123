@@ -159,6 +159,8 @@ local function main()
 			AutoBossReturn = false,
 			AutoBuyBossShop = false,
 			BossShopTarget = "All",
+			AutoEquipBossTeam = false,
+			BossTeamPreset = {},
 			AutoBuyShop = false,
 			ShopBuyAll = false,
 			ShopFilterKind = "All",
@@ -955,6 +957,243 @@ local function main()
 			logAction("STORY", string.format("เปลี่ยนเฉพาะช่องเวลตัน (%d ช่อง): %s", #swappedNames, table.concat(swappedNames, ", ")), true)
 		end
 		return changed
+	end
+
+	function Helpers.SaveCurrentTeamAsBossPreset(): boolean
+		local inv = Helpers.Inventory
+		if type(inv) ~= "table" or type(inv.units) ~= "table" then return false end
+		local unitById = {}
+		for _, u in pairs(inv.units) do
+			if type(u) == "table" and u.id then
+				unitById[tostring(u.id)] = u
+			end
+		end
+		local maxSlots = Helpers.GetTeamSlotCount(inv)
+		local team = type(inv.team) == "table" and inv.team or {}
+		local presetUnits, presetGear = {}, {}
+		local savedCount = 0
+		for s = 1, maxSlots do
+			local entry = team[tostring(s)] or team[s]
+			if entry ~= nil then
+				local uid = tostring(type(entry) == "table" and entry.id or entry)
+				local u = unitById[uid] or (type(entry) == "table" and entry or nil)
+				presetUnits[tostring(s)] = uid
+				savedCount += 1
+				if type(u) == "table" and type(u.equip) == "table" then
+					local g = {}
+					for _, slotName in ipairs({ "Weapon", "Hat", "Clothing" }) do
+						if u.equip[slotName] ~= nil then
+							g[slotName] = tostring(u.equip[slotName])
+						end
+					end
+					presetGear[uid] = g
+				end
+			end
+		end
+		if savedCount == 0 then return false end
+		Core.Flags.BossTeamPreset = { units = presetUnits, gear = presetGear }
+		Config.Save()
+		logAction("BOSS", string.format("บันทึก Boss Preset แล้ว (%d ช่อง)", savedCount), true)
+		return true
+	end
+
+	function Helpers.BuildDioSpeedrunPreset()
+		local inv = Helpers.Inventory
+		if type(inv) ~= "table" or type(inv.units) ~= "table" then return nil end
+		local maxSlots = Helpers.GetTeamSlotCount(inv)
+
+		local priorityQuota = {
+			["Sin of Pride"] = { order = 1, max = 1 },
+			["Chainsaw Devil"] = { order = 2, max = 2 },
+			["Gilgamesh"] = { order = 3, max = 1 },
+			["Frost Captain (Bankai)"] = { order = 4, max = 1 },
+			["Resurreccion"] = { order = 5, max = 1 },
+			["Bon"] = { order = 6, max = 1 },
+			["Flame Hero (Hellflame)"] = { order = 7, max = 1 },
+			["Asta"] = { order = 8, max = 1 },
+			["Joy Boy"] = { order = 9, max = 1 },
+		}
+
+		local allUnits = {}
+		for _, u in pairs(inv.units) do
+			if type(u) == "table" and u.id and u.name then
+				table.insert(allUnits, {
+					id = tostring(u.id),
+					name = tostring(u.name),
+					power = Helpers.GetUnitPower(u, inv),
+					level = tonumber(u.level) or 1,
+				})
+			end
+		end
+		table.sort(allUnits, function(a, b)
+			if a.power ~= b.power then return a.power > b.power end
+			return a.level > b.level
+		end)
+
+		local picked, pickedSet, nameCount = {}, {}, {}
+		local prioList = {}
+		for _, u in ipairs(allUnits) do
+			if priorityQuota[u.name] then
+				table.insert(prioList, u)
+			end
+		end
+		table.sort(prioList, function(a, b)
+			local oa = priorityQuota[a.name].order
+			local ob = priorityQuota[b.name].order
+			if oa ~= ob then return oa < ob end
+			return a.power > b.power
+		end)
+		for _, u in ipairs(prioList) do
+			if #picked >= maxSlots then break end
+			local q = priorityQuota[u.name]
+			local cnt = nameCount[u.name] or 0
+			if cnt < q.max then
+				nameCount[u.name] = cnt + 1
+				pickedSet[u.id] = true
+				table.insert(picked, u)
+			end
+		end
+		for _, u in ipairs(allUnits) do
+			if #picked >= maxSlots then break end
+			if not pickedSet[u.id] then
+				pickedSet[u.id] = true
+				table.insert(picked, u)
+			end
+		end
+		if #picked == 0 then return nil end
+
+		local ic = Helpers.RequireModule("ItemConfig", "Modules", "Gameplay", "ItemConfig")
+		local weaponRank = { ScissorBlade = 1, AntiMagicDemonSword = 2, TwinShadowFangs = 3, AngelDevilSword = 4, RoseprismBow = 5, Kabutowari = 6 }
+		local hatRank = { StarPlatinumCap = 1, HornedVoidCrown = 2, GrinningSkullMask = 3, BerserkerHelmet = 4, EclipseCommandersCrown = 5 }
+		local clothRank = { GodspeedTop = 1, BombFiendApron = 2, StarfallArcherUniform = 3, MoonpetalBattleDress = 4, WraithKnightArmor = 5, AmestrisOfficerUniform = 6 }
+		local passiveRank = { AttackSpeed = 4, DamagePct = 3, CritChance = 2, ManaGain = 1 }
+
+		local function getItemSlot(defName: string): string?
+			if ic and type(ic.Get) == "function" then
+				local ok, d = pcall(ic.Get, defName)
+				if ok and type(d) == "table" and d.Slot then return tostring(d.Slot) end
+			end
+			return nil
+		end
+
+		local pool = { Weapon = {}, Hat = {}, Clothing = {} }
+		if type(inv.items) == "table" then
+			for _, it in pairs(inv.items) do
+				if type(it) == "table" and it.id and it.def then
+					local slotName = getItemSlot(tostring(it.def))
+					if slotName and pool[slotName] then
+						local pStat = type(it.passive) == "table" and tostring(it.passive.Stat or "") or ""
+						local pVal = type(it.passive) == "table" and (tonumber(it.passive.Value) or 0) or 0
+						table.insert(pool[slotName], {
+							id = tostring(it.id),
+							def = tostring(it.def),
+							power = tonumber(it.power) or 0,
+							pRank = passiveRank[pStat] or 0,
+							pVal = pVal,
+						})
+					end
+				end
+			end
+		end
+
+		local function sortItems(list, rankMap)
+			table.sort(list, function(a, b)
+				local ra = rankMap[a.def] or 99
+				local rb = rankMap[b.def] or 99
+				if ra ~= rb then return ra < rb end
+				if a.power ~= b.power then return a.power > b.power end
+				if a.pRank ~= b.pRank then return a.pRank > b.pRank end
+				return a.pVal > b.pVal
+			end)
+		end
+		sortItems(pool.Weapon, weaponRank)
+		sortItems(pool.Hat, hatRank)
+		sortItems(pool.Clothing, clothRank)
+
+		local presetUnits, presetGear = {}, {}
+		for idx, u in ipairs(picked) do
+			presetUnits[tostring(idx)] = u.id
+			local g = {}
+			if pool.Weapon[idx] then g.Weapon = pool.Weapon[idx].id end
+			if pool.Hat[idx] then g.Hat = pool.Hat[idx].id end
+			if pool.Clothing[idx] then g.Clothing = pool.Clothing[idx].id end
+			presetGear[u.id] = g
+		end
+
+		local preset = { units = presetUnits, gear = presetGear }
+		Core.Flags.BossTeamPreset = preset
+		Config.Save()
+		return preset
+	end
+
+	function Helpers.ApplyBossTeamPreset(presetOverride): boolean
+		local preset = presetOverride or Core.Flags.BossTeamPreset
+		local inv = Helpers.Inventory
+		if type(preset) ~= "table" or type(preset.units) ~= "table" or type(inv) ~= "table" then
+			return false
+		end
+		local setSlot = Net.Remote("SetTeamSlot")
+		local equipItem = Net.Remote("EquipItem")
+		if not (setSlot and setSlot:IsA("RemoteFunction")) then return false end
+
+		local unitById = {}
+		if type(inv.units) == "table" then
+			for _, u in pairs(inv.units) do
+				if type(u) == "table" and u.id then
+					unitById[tostring(u.id)] = u
+				end
+			end
+		end
+
+		local maxSlots = Helpers.GetTeamSlotCount(inv)
+		local team = type(inv.team) == "table" and inv.team or {}
+		local changed = false
+		for s = 1, maxSlots do
+			local targetUid = preset.units[tostring(s)] or preset.units[s]
+			if targetUid and unitById[tostring(targetUid)] then
+				targetUid = tostring(targetUid)
+				local curEntry = team[tostring(s)] or team[s]
+				local curUid = curEntry ~= nil and tostring(type(curEntry) == "table" and curEntry.id or curEntry) or nil
+				if curUid ~= targetUid then
+					local okS, resS = Net.Invoke(setSlot, s, targetUid)
+					if okS and resS ~= false then
+						changed = true
+						task.wait(0.08)
+					end
+				end
+			end
+		end
+
+		if equipItem and equipItem:IsA("RemoteFunction") and type(preset.gear) == "table" then
+			for _, targetUid in pairs(preset.units) do
+				local uid = tostring(targetUid)
+				local u = unitById[uid]
+				local wantGear = preset.gear[uid]
+				if type(u) == "table" and type(wantGear) == "table" then
+					local curEquip = type(u.equip) == "table" and u.equip or {}
+					for _, slotName in ipairs({ "Weapon", "Hat", "Clothing" }) do
+						local wantId = wantGear[slotName]
+						local curId = curEquip[slotName] ~= nil and tostring(curEquip[slotName]) or nil
+						if wantId and tostring(wantId) ~= curId then
+							local okI, resI = Net.Invoke(equipItem, uid, slotName, tostring(wantId))
+							if okI and resI ~= false then
+								changed = true
+								task.wait(0.08)
+							end
+						end
+					end
+				end
+			end
+		end
+
+		if changed then
+			local reqInv = Net.Remote("RequestInventory")
+			if reqInv and reqInv:IsA("RemoteEvent") then
+				pcall(function() reqInv:FireServer() end)
+			end
+			logAction("BOSS", "สลับทีมและอุปกรณ์ Boss Preset เรียบร้อย", true)
+		end
+		return true
 	end
 
 	function Helpers.GetConfig()
@@ -3151,6 +3390,10 @@ local function main()
 			return
 		end
 		if now - Loops.lastBossAt < 3.5 then return end
+
+		if Core.Flags.AutoEquipBossTeam and type(Core.Flags.BossTeamPreset) == "table" and type(Core.Flags.BossTeamPreset.units) == "table" then
+			Helpers.ApplyBossTeamPreset()
+		end
 
 		local qState = Helpers.RaidQueueState
 		if type(qState) == "table" then
@@ -5524,6 +5767,30 @@ local function main()
 		if on then Loops.StartAutoBuyBossShop() end
 	end)
 	UI.OptionSelect("BossShopTarget", "All", Helpers.GetBossShopOptions, "ไอเทม Boss Shop: ", "RebuildBossShop")
+	UI.Section("⚔️ จัดเซ็ตทีมบอส (Boss Team Preset)")
+	UI.Toggle("สลับทีม Boss อัตโนมัติก่อนลงบอส", "AutoEquipBossTeam", function(on)
+		logAction("CFG", "Auto Equip Boss Team: " .. (on and "ON" or "OFF"), on)
+	end)
+	UI.Button("⚡ จัดเซ็ตทีม DIO Speedrun (Scissor Blade x5)", function()
+		task.spawn(function()
+			local preset = Helpers.BuildDioSpeedrunPreset()
+			if preset then
+				Helpers.ApplyBossTeamPreset(preset)
+			else
+				logAction("BOSS", "ไม่พบข้อมูล Inventory สำหรับจัดเซ็ตทีม DIO", false)
+			end
+		end)
+	end)
+	UI.Button("💾 บันทึกทีม+ของปัจจุบันเป็น Boss Preset", function()
+		Helpers.SaveCurrentTeamAsBossPreset()
+	end)
+	UI.Button("🚀 สวมใส่ Boss Preset ทันที", function()
+		task.spawn(function()
+			if not Helpers.ApplyBossTeamPreset() then
+				logAction("BOSS", "ยังไม่มี Boss Preset หรือ Inventory ยังไม่พร้อม", false)
+			end
+		end)
+	end)
 	UI.Section("🔥 Auto Raid (ลงเรดอัตโนมัติ)")
 	UI.Toggle("วาร์ปเข้าโซน Raid อัตโนมัติ (เมื่อปลดล็อก)", "AutoTravelRaid", function(on)
 		logAction("CFG", "Auto Travel Raid: " .. (on and "ON" or "OFF"), on)
