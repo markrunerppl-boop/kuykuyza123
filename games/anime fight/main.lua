@@ -2945,9 +2945,9 @@ local function main()
 
 	function Helpers.GetRaidOptimizerModes()
 		return {
-			{ Id = "Push", Name = "Push (ดันเวฟไกลสุด Solo/All)" },
-			{ Id = "Party4", Name = "Party 4 (เน้นตี้ 4 คน)" },
-			{ Id = "SpeedFarm", Name = "Speed Farm (เคลียร์เวฟไวสุด)" },
+			{ id = "Push", name = "Push (ดันเวฟไกลสุด Solo/All)" },
+			{ id = "Party4", name = "Party 4 (เน้นตี้ 4 คน)" },
+			{ id = "SpeedFarm", name = "Speed Farm (เคลียร์เวฟไวสุด)" },
 		}
 	end
 
