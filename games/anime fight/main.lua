@@ -1060,7 +1060,7 @@ local function main()
 		end
 		if #offers == 0 then
 			local nowQ = os.clock()
-			if nowQ - (Helpers._lastShopQueryAt or 0) >= 15 then
+			if not Helpers._lastShopQueryAt or (nowQ - Helpers._lastShopQueryAt >= 15) then
 				Helpers._lastShopQueryAt = nowQ
 				local qRemote = Net.Remote("ShopQuery")
 				if qRemote and qRemote:IsA("RemoteFunction") then
