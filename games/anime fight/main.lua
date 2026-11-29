@@ -75,6 +75,7 @@ local function main()
 		soldUnits = 0,
 		startedAt = os.time(),
 		startCash = nil,
+		_logVersion = 0,
 	}
 	local function logAction(cat, msg, ok)
 		local text = tostring(msg)
@@ -99,7 +100,8 @@ local function main()
 		end
 		table.insert(Stats.logs, 1, { time = os.date("%H:%M:%S"), cat = cat, msg = text, ok = ok })
 		if #Stats.logs > 80 then table.remove(Stats.logs) end
-		if Core._updateLogUI then pcall(Core._updateLogUI) end
+		Stats._logVersion = (Stats._logVersion or 0) + 1
+		if Core._updateLogUI then pcall(Core._updateLogUI, false) end
 	end
 	Stats.log = logAction
 
@@ -1057,16 +1059,22 @@ local function main()
 			end
 		end
 		if #offers == 0 then
-			local qRemote = Net.Remote("ShopQuery")
-			if qRemote and qRemote:IsA("RemoteFunction") then
-				local okQ, resQ = Net.Invoke(qRemote)
-				if okQ and type(resQ) == "table" then
-					if type(resQ.offers) == "table" then offers = resQ.offers
-					elseif type(resQ.Offers) == "table" then offers = resQ.Offers
-					elseif #resQ > 0 then offers = resQ end
-					if type(resQ.rotation) == "number" then rot = resQ.rotation
-					elseif type(resQ.Rotation) == "number" then rot = resQ.Rotation end
+			local nowQ = os.clock()
+			if nowQ - (Helpers._lastShopQueryAt or 0) >= 15 then
+				Helpers._lastShopQueryAt = nowQ
+				local qRemote = Net.Remote("ShopQuery")
+				if qRemote and qRemote:IsA("RemoteFunction") then
+					local okQ, resQ = Net.Invoke(qRemote)
+					if okQ and type(resQ) == "table" then
+						if type(resQ.offers) == "table" then offers = resQ.offers
+						elseif type(resQ.Offers) == "table" then offers = resQ.Offers
+						elseif #resQ > 0 then offers = resQ end
+						if type(resQ.rotation) == "number" then rot = resQ.rotation
+						elseif type(resQ.Rotation) == "number" then rot = resQ.Rotation end
+					end
 				end
+			else
+				return false
 			end
 		end
 
@@ -1980,32 +1988,37 @@ local function main()
 		if not hrp then return end
 
 		Core.Busy = true
-		local origin = hrp.CFrame
-		local moved = false
-		local reach = (prompt.MaxActivationDistance or 12) - 2
-		if (hrp.Position - pos).Magnitude > reach then
-			hrp.CFrame = CFrame.new(pos + Vector3.new(0, 2, 0))
-			moved = true
-			task.wait(0.12)
-		end
-
-		local fired = Helpers.TriggerPrompt(prompt)
-		local t0, opened = os.clock(), false
-		while os.clock() - t0 < 1.5 and Core._alive do
-			if not target.Parent or target:GetAttribute("Opening") or not prompt.Enabled then
-				opened = true
-				break
+		local fired, opened = false, false
+		local okOpen, errOpen = pcall(function()
+			local origin = hrp.CFrame
+			local moved = false
+			local reach = (prompt.MaxActivationDistance or 12) - 2
+			if (hrp.Position - pos).Magnitude > reach then
+				hrp.CFrame = CFrame.new(pos + Vector3.new(0, 2, 0))
+				moved = true
+				task.wait(0.12)
 			end
-			task.wait(0.05)
-		end
 
-		if moved and Core.Flags.ReturnAfterBuy then
-			local r = Helpers.GetRoot()
-			if r then r.CFrame = origin end
-		end
+			fired = Helpers.TriggerPrompt(prompt)
+			local t0 = os.clock()
+			while os.clock() - t0 < 1.5 and Core._alive do
+				if not target.Parent or target:GetAttribute("Opening") or not prompt.Enabled then
+					opened = true
+					break
+				end
+				task.wait(0.05)
+			end
+
+			if moved and Core.Flags.ReturnAfterBuy then
+				local r = Helpers.GetRoot()
+				if r then r.CFrame = origin end
+			end
+		end)
 		Core.Busy = false
 
-		if opened then
+		if not okOpen then
+			logAction("ERR", "AutoOpen: " .. tostring(errOpen), false)
+		elseif opened then
 			logAction("OPEN", "เปิดกล่องสำเร็จ: " .. target.Name, true)
 		elseif fired then
 			logAction("OPEN", "รอเปิดกล่อง: " .. target.Name, false)
@@ -4388,6 +4401,9 @@ local function main()
 		_fpsConn = nil,
 		_uiThread = nil,
 		_scanThread = nil,
+		_optThread = nil,
+		_pendingOpt = {},
+		_lastLogVer = -1,
 		_capApplied = false,
 		_gui = nil,
 		_fullFrame = nil,
@@ -4742,17 +4758,24 @@ local function main()
 		if not FpsBoost.active or not FpsBoost._gui then return end
 		local s = FpsBoost.GetFarmingSummary()
 		local r = FpsBoost._refs
-		if r.fullPerf then
-			r.fullPerf.Text = string.format("FPS: %d | Ping: %dms | %s | 3D: OFF", s.fps, s.ping, s.uptime)
-			r.fullActivity.Text = s.activity
-			r.fullMods.Text = "⚙️ ระบบที่เปิดอยู่: " .. s.activeModules
-			r.fullStats.Text = string.format("💰 เงิน: %s\n📦 กล่อง/ร้าน: %s\n⚔️ รอบที่ลง: %s\n🏅 แต้ม: %s", s.cashText, s.chestText, s.runsText, s.currencyText)
-			r.fullLogs.Text = s.logsRich
-		end
-		if r.miniPerf then
-			r.miniPerf.Text = string.format("⚡ FPS: %d | Ping: %dms | %s", s.fps, s.ping, s.uptime)
-			r.miniAct.Text = s.activity
-			r.miniStats.Text = string.format("💰 %s\n📦 %s\n⚔️ %s", s.cashText, s.chestText, s.runsText)
+		if FpsBoost.render3DOff then
+			if r.fullPerf then
+				r.fullPerf.Text = string.format("FPS: %d | Ping: %dms | %s | 3D: OFF", s.fps, s.ping, s.uptime)
+				r.fullActivity.Text = s.activity
+				r.fullMods.Text = "⚙️ ระบบที่เปิดอยู่: " .. s.activeModules
+				r.fullStats.Text = string.format("💰 เงิน: %s\n📦 กล่อง/ร้าน: %s\n⚔️ รอบที่ลง: %s\n🏅 แต้ม: %s", s.cashText, s.chestText, s.runsText, s.currencyText)
+				local curVer = Stats._logVersion or 0
+				if FpsBoost._lastLogVer ~= curVer then
+					FpsBoost._lastLogVer = curVer
+					r.fullLogs.Text = s.logsRich
+				end
+			end
+		else
+			if r.miniPerf then
+				r.miniPerf.Text = string.format("⚡ FPS: %d | Ping: %dms | %s", s.fps, s.ping, s.uptime)
+				r.miniAct.Text = s.activity
+				r.miniStats.Text = string.format("💰 %s\n📦 %s\n⚔️ %s", s.cashText, s.chestText, s.runsText)
+			end
 		end
 	end
 
@@ -4765,12 +4788,15 @@ local function main()
 			FpsBoost._fullFrame.Visible = FpsBoost.active and FpsBoost.render3DOff
 			FpsBoost._miniFrame.Visible = FpsBoost.active and (not FpsBoost.render3DOff)
 		end
+		FpsBoost._lastLogVer = -1
 		FpsBoost.UpdateOverlay()
 	end
 
 	function FpsBoost.Enable()
 		if FpsBoost.active then return end
 		FpsBoost.active = true
+		FpsBoost._lastLogVer = -1
+		table.clear(FpsBoost._pendingOpt)
 		if Stats.startCash == nil then Stats.startCash = Helpers.GetCash() end
 
 		FpsBoost.ApplyEnvironment()
@@ -4782,7 +4808,7 @@ local function main()
 			for i, inst in ipairs(all) do
 				if not (Core._alive and FpsBoost.active) then break end
 				FpsBoost.OptimizeInstance(inst)
-				if i % 250 == 0 then task.wait() end
+				if i % 150 == 0 then task.wait() end
 			end
 			FpsBoost._scanThread = nil
 		end)
@@ -4790,7 +4816,31 @@ local function main()
 		if FpsBoost._descConn then pcall(function() FpsBoost._descConn:Disconnect() end) end
 		FpsBoost._descConn = Workspace.DescendantAdded:Connect(function(desc)
 			if not FpsBoost.active then return end
-			task.defer(FpsBoost.OptimizeInstance, desc)
+			local q = FpsBoost._pendingOpt
+			if #q < 400 then
+				q[#q + 1] = desc
+			end
+		end)
+
+		if FpsBoost._optThread then pcall(task.cancel, FpsBoost._optThread) end
+		FpsBoost._optThread = task.spawn(function()
+			while Core._alive and FpsBoost.active do
+				local q = FpsBoost._pendingOpt
+				local n = #q
+				if n > 0 then
+					local batch = math.min(n, 60)
+					for i = 1, batch do
+						local inst = q[n]
+						q[n] = nil
+						n -= 1
+						if inst and inst.Parent then
+							FpsBoost.OptimizeInstance(inst)
+						end
+					end
+				end
+				task.wait(0.15)
+			end
+			FpsBoost._optThread = nil
 		end)
 
 		if FpsBoost._fpsConn then pcall(function() FpsBoost._fpsConn:Disconnect() end) end
@@ -4809,7 +4859,7 @@ local function main()
 		FpsBoost._uiThread = task.spawn(function()
 			while Core._alive and FpsBoost.active do
 				pcall(FpsBoost.UpdateOverlay)
-				task.wait(0.5)
+				task.wait(1.0)
 			end
 			FpsBoost._uiThread = nil
 		end)
@@ -4827,7 +4877,9 @@ local function main()
 		if FpsBoost._descConn then pcall(function() FpsBoost._descConn:Disconnect() end) FpsBoost._descConn = nil end
 		if FpsBoost._fpsConn then pcall(function() FpsBoost._fpsConn:Disconnect() end) FpsBoost._fpsConn = nil end
 		if FpsBoost._scanThread then pcall(task.cancel, FpsBoost._scanThread) FpsBoost._scanThread = nil end
+		if FpsBoost._optThread then pcall(task.cancel, FpsBoost._optThread) FpsBoost._optThread = nil end
 		if FpsBoost._uiThread then pcall(task.cancel, FpsBoost._uiThread) FpsBoost._uiThread = nil end
+		table.clear(FpsBoost._pendingOpt)
 
 		if FpsBoost.savedLighting then
 			for prop, val in pairs(FpsBoost.savedLighting) do
@@ -5053,6 +5105,9 @@ local function main()
 				t.btn.TextColor3 = on and C_ACC or C_SUB
 			end
 			body = tabs[id].page
+			if id == "Logs" and Core._updateLogUI then
+				pcall(Core._updateLogUI, true)
+			end
 		end
 
 		function UI.CreateTab(id, label)
@@ -5634,7 +5689,16 @@ local function main()
 			local box = mk("ScrollingFrame", { LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 260), BackgroundColor3 = C_PANEL, BorderSizePixel = 0, ScrollBarThickness = 3, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y }, body)
 			corner(box, 6)
 			local lbl = mk("TextLabel", { Size = UDim2.new(1, -8, 0, 0), Position = UDim2.fromOffset(4, 2), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Text = "", RichText = true, TextColor3 = C_TXT, Font = Enum.Font.Code, TextSize = 11, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top }, box)
-			Core._updateLogUI = function()
+			local lastRenderedVer = -1
+			local lastRenderAt = 0
+			Core._updateLogUI = function(force)
+				if not force and activeTabId ~= "Logs" then return end
+				local curVer = Stats._logVersion or 0
+				if not force and lastRenderedVer == curVer then return end
+				local now = os.clock()
+				if not force and now - lastRenderAt < 0.35 then return end
+				lastRenderedVer = curVer
+				lastRenderAt = now
 				local lines = {}
 				for i = 1, math.min(#Stats.logs, 40) do
 					local e = Stats.logs[i]
@@ -5887,7 +5951,8 @@ local function main()
 	UI.Section("📜 ประวัติการทำงาน (Logs)")
 	UI.Button("🗑️ ล้าง Logs", function()
 		table.clear(Stats.logs)
-		if Core._updateLogUI then pcall(Core._updateLogUI) end
+		Stats._logVersion = (Stats._logVersion or 0) + 1
+		if Core._updateLogUI then pcall(Core._updateLogUI, true) end
 	end)
 	UI.LogBox()
 
@@ -6065,9 +6130,13 @@ local function main()
 
 	task.spawn(function()
 		local lastInvReqAt = 0
+		local lastMapSyncAt = os.clock()
+		local lastStatusText = ""
+		status.Size = UDim2.new(1, 0, 0, 48)
 		while Core._alive do
-			if Helpers.Inventory == nil and os.clock() - lastInvReqAt >= 3 then
-				lastInvReqAt = os.clock()
+			local nowTick = os.clock()
+			if Helpers.Inventory == nil and nowTick - lastInvReqAt >= 5 then
+				lastInvReqAt = nowTick
 				local reqInv = Net.Remote("RequestInventory")
 				if reqInv and reqInv:IsA("RemoteEvent") then
 					pcall(function() reqInv:FireServer() end)
@@ -6083,12 +6152,14 @@ local function main()
 			end
 			if Core._pendingTeamRebuild then
 				Core._pendingTeamRebuild = false
-				Helpers.RefreshTeamLockOptions()
-				if UI.RebuildLockedUnits then
+				if Helpers.RefreshTeamLockOptions() and UI.RebuildLockedUnits then
 					pcall(UI.RebuildLockedUnits)
 				end
 			end
-			syncMapData((syncReason and syncReason ~= "") and syncReason or nil)
+			if syncReason ~= nil or (nowTick - lastMapSyncAt >= 30) then
+				lastMapSyncAt = nowTick
+				syncMapData((syncReason and syncReason ~= "") and syncReason or nil)
+			end
 			local plot = Helpers.GetPlot()
 			pcall(function()
 				local modeLine
@@ -6101,10 +6172,13 @@ local function main()
 					local pvpState = (LocalPlayer:GetAttribute("PvpSide") and ("Side " .. tostring(LocalPlayer:GetAttribute("PvpSide")))) or (LocalPlayer:GetAttribute("PvpLocked") == true and "Locked" or "Ready")
 					modeLine = string.format("Raid: %s (%s Tokens) | PvP: %s", raidState, Helpers.Format(raidTokens), pvpState)
 				end
-				status.Size = UDim2.new(1, 0, 0, 48)
-				status.Text = string.format("  Plot: %s | เงิน: ¥%s | ขั้นต่ำ: ¥%s\n  ซื้อ: %d กล่อง | ใช้: ¥%s\n  %s",
+				local nextStatus = string.format("  Plot: %s | เงิน: ¥%s | ขั้นต่ำ: ¥%s\n  ซื้อ: %d กล่อง | ใช้: ¥%s\n  %s",
 					plot and plot.Name or "-", Helpers.Format(Helpers.GetCash()), Helpers.Format(tonumber(Core.Flags.MinPrice) or 0),
 					Stats.bought, Helpers.Format(Stats.spent), modeLine)
+				if nextStatus ~= lastStatusText then
+					lastStatusText = nextStatus
+					status.Text = nextStatus
+				end
 			end)
 			task.wait(1)
 		end
