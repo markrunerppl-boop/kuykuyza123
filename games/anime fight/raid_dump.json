@@ -1,0 +1,144 @@
+{
+  "meta": {
+    "exportedAt": "2026-11-29T14:11:00Z",
+    "placeId": 72834116419513,
+    "mainPlaceId": 110387159727292,
+    "player": "marker1c4",
+    "maxLevelCap": 250,
+    "maxItemPower": 2785,
+    "totalOwnedUnits": 762,
+    "totalOwnedItems": 892
+  },
+  "raidConfig": {
+    "PartySize": 4,
+    "QueueSeconds": 15,
+    "StartGrace": 3,
+    "PodiumHealth": 40,
+    "ArenaSize": 160,
+    "BaseEnemies": 6,
+    "EnemiesPerWave": 0.5,
+    "MaxEnemies": 24,
+    "MaxAlive": 12,
+    "WaveBreak": 4,
+    "PortalWaves": [1, 4, 8, 12],
+    "EliteEvery": 5,
+    "BossEvery": 10,
+    "HardFrom": 100,
+    "HardPerWave": 0.06,
+    "TokensPerWave": 1,
+    "TokensEliteBonus": 2,
+    "TokensBossBonus": 5,
+    "MerchantGearFloor": 50,
+    "PartyCount": { "Base": 0.5, "Per": 0.5 },
+    "PartyHealth": { "Base": 0.8, "Per": 0.2 },
+    "PartyDamage": { "Base": 0.8, "Per": 0.2 },
+    "Difficulties": [
+      { "Id": "Easy", "Name": "EASY", "Dungeon": "JadePalace", "Power": 0.45, "Tokens": 1, "MinWorld": 2 },
+      { "Id": "Hard", "Name": "HARD", "Dungeon": "DivineSanctum", "Power": 0.85, "Tokens": 3, "MinWorld": 4 },
+      { "Id": "Impossible", "Name": "IMPOSSIBLE", "Dungeon": "BloodMoonCitadel", "Power": 1.6, "Tokens": 8, "MinWorld": 6 }
+    ],
+    "LateEnemies": {
+      "FromWave": 65,
+      "Chance": 0.15,
+      "PerWave": 0.01,
+      "Boost": 1.15,
+      "BossFrom": 70,
+      "Units": ["Asta", "Vigilante", "Tsunade", "Resurreccion", "Chainsaw Devil", "God of Prophecy", "Shadow Monarch"],
+      "Bosses": ["Shadow Monarch", "Chainsaw Devil", "Resurreccion", "God of Prophecy"]
+    },
+    "LateGear": {
+      "Shadow Monarch": { "Weapon": "TwinShadowFangs", "Hat": "EclipseCommandersCrown", "Clothing": "WraithKnightArmor" },
+      "Chainsaw Devil": { "Weapon": "AngelDevilSword", "Hat": "BloodFiendHorns", "Clothing": "BombFiendApron" },
+      "Resurreccion": { "Weapon": "AzureSpiritBow", "Hat": "HornedVoidCrown", "Clothing": "StarfallArcherUniform" },
+      "God of Prophecy": { "Weapon": "VerdantBulwark", "Hat": "CinderRescueHelmet", "Clothing": "EmberRescueCoat" },
+      "Tsunade": { "Weapon": "RoseprismBow", "Hat": "GrinningSkullMask", "Clothing": "MoonpetalBattleDress" },
+      "Asta": { "Weapon": "AngelDevilSword", "Hat": "BloodFiendHorns", "Clothing": "WraithKnightArmor" },
+      "Vigilante": { "Weapon": "TwinShadowFangs", "Hat": "EclipseCommandersCrown", "Clothing": "BombFiendApron" }
+    }
+  },
+  "keyUnitDatabaseLv250SSS": {
+    "Gilgamesh": { "rarity": "Godly", "arch": "Caster", "range": 22, "cast": "HitAll", "every": 5, "mult": 2.6, "lv250Dmg": 351456, "lv250Hp": 1087317, "lv250Int": 1.0, "lv250Power": 3196053, "notes": "HitAll 2.6x + Execute <10% HP (non-boss) + Enkidu (-30% dmg 3s) + Gate of Babylon (+3x30% random hits every attack)" },
+    "Frost Captain (Bankai)": { "rarity": "Godly", "arch": "Caster", "range": 22, "cast": "HitAll", "every": 5, "mult": 2.8, "lv250Dmg": 335609, "lv250Hp": 1047354, "lv250Int": 1.0, "lv250Power": 3061009, "notes": "HitAll 2.8x + Chill (-25% enemy speed)" },
+    "Resurreccion": { "rarity": "Godly", "arch": "Caster", "range": 22, "cast": "AoE", "every": 5, "mult": 3.8, "radius": 15, "lv250Dmg": 317094, "lv250Hp": 1123184, "lv250Int": 1.0, "lv250Power": 3025753, "notes": "AoE 15 studs 3.8x + Regen 3%/s + Segunda Etapa melee duel (+50% ASPD, +25% Dmg, +15% Dodge)" },
+    "Sin of Pride": { "rarity": "Godly", "arch": "Bruiser", "range": 4.5, "cast": "AoE", "every": 6, "mult": 3.0, "radius": 14, "lv250Dmg": 266730, "lv250Hp": 1948698, "lv250Int": 1.052, "lv250Power": 3469059, "notes": "The One: Cruel Sun 14 studs 3x + +70% Dmg, +25% ASPD, AoE Burn 12 studs up to 15s + Pride (-30% dmg taken)" },
+    "Chainsaw Devil": { "rarity": "Godly", "arch": "Bruiser", "range": 4.5, "cast": "SpinAoE", "every": 4, "mult": 2.4, "radius": 13, "lv250Dmg": 182004, "lv250Hp": 1948698, "lv250Int": 0.769, "lv250Power": 3368329, "notes": "SpinAoE 13 studs 2.4x + Rampage Wounded (-40% heal) + Rev Up (20% lifesteal + up to +100% Dmg/HP per run) + Revive 40% HP" },
+    "Tsunade": { "rarity": "Godly", "arch": "Support", "range": 4.5, "cast": "SlugHeal", "every": 3, "mult": 1.8, "lv250Dmg": 172590, "lv250Hp": 1482705, "lv250Int": 1.0, "lv250Power": 2518245, "notes": "Every 3rd hit heals ALL allies (including all party players' units) 180% Dmg + 3% max HP/s 6s + Shield + Stun + Revive 50% HP" },
+    "Flame Hero (Hellflame)": { "rarity": "Godly", "arch": "Bruiser", "range": 4.5, "cast": "AoE", "every": 5, "mult": 4.2, "radius": 12, "lv250Dmg": 292304, "lv250Hp": 1737589, "lv250Int": 1.0, "lv250Power": 3491417, "notes": "AoE 12 studs 4.2x + Infinite stacking Burn 5%/s" },
+    "Asta": { "rarity": "Godly", "arch": "Bruiser", "range": 4.5, "cast": "AoE", "every": 4, "mult": 3.0, "radius": 9, "lv250Dmg": 279282, "lv250Hp": 1666278, "lv250Int": 0.909, "lv250Power": 3509539, "notes": "AoE 9 studs 3x + 50% Mana Drain + 2x Dmg vs Casters + 25% Magic Resist" },
+    "Joy Boy": { "rarity": "Bloodmoon", "arch": "Caster", "range": 22, "cast": "AoE", "every": 5, "mult": 3.2, "radius": 12, "speedAura": 0.1, "lv250Dmg": 251040, "lv250Hp": 847260, "lv250Int": 1.0, "lv250Power": 2353500, "notes": "Allies +10% Speed + AoE 12 studs 3.2x + 20% Basic Attack Reduction" },
+    "Shadow Monarch": { "rarity": "Godly", "arch": "Assassin", "range": 4.5, "cast": "HitAll", "every": 5, "mult": 2.8, "lv250Dmg": 242410, "lv250Hp": 1388094, "lv250Int": 0.909, "lv250Power": 2988003, "notes": "HitAll 2.8x + Arise 5 shadows + +100% Dmg/HP + 50% Armor Pierce (25 stacks) + +25% Boss/Elite Dmg (Not yet owned)" },
+    "DIO": { "rarity": "Godly", "arch": "Caster", "range": 34, "cast": "FreezeAll", "every": 6, "lv250Dmg": 298110, "lv250Hp": 1383858, "lv250Int": 1.0, "lv250Power": 3172518, "notes": "FreezeAll 2.5s + Sunder +25% dmg taken + 34 studs range (Not yet owned)" },
+    "Salter": { "rarity": "Godly", "arch": "Tank", "range": 4.5, "cast": "SpinAoE", "every": 5, "mult": 3.0, "radius": 12, "lv250Dmg": 138072, "lv250Hp": 3092499, "lv250Int": 1.0, "lv250Power": 4230180, "notes": "SpinAoE 12 studs 3x + Taunt 3s + Line slash + 12% Lifesteal + Revive 50% HP (Not yet owned)" },
+    "Adult Gon": { "rarity": "Godly", "arch": "Bruiser", "range": 4.5, "cast": "HitStrongest", "every": 4, "mult": 6.5, "lv250Dmg": 307524, "lv250Hp": 1581552, "lv250Int": 1.0, "lv250Power": 3426696, "notes": "6.5x HitStrongest with overflow up to 3 hops + 10% Lifesteal (Not yet owned)" }
+  },
+  "playerOwnedTopUnits": [
+    { "id": "u13849", "name": "Gilgamesh", "lv": 250, "stars": 5, "mutation": "Diamond", "rolls": { "Speed": "SSS", "Health": "SSS", "Damage": "SSS" } },
+    { "id": "u13870", "name": "Sin of Pride", "lv": 250, "stars": 5, "mutation": "Diamond", "rolls": { "Speed": "SSS", "Health": "SSS", "Damage": "SSS" } },
+    { "id": "u11634", "name": "Tsunade", "lv": 250, "stars": 5, "mutation": "Diamond", "rolls": { "Speed": "SSS", "Health": "SSS", "Damage": "SSS" } },
+    { "id": "u216", "name": "Frost Captain (Bankai)", "lv": 250, "stars": 5, "mutation": "Diamond", "rolls": { "Speed": "SSS", "Health": "SSS", "Damage": "SSS" } },
+    { "id": "u231", "name": "Frost Captain (Bankai)", "lv": 250, "stars": 5, "mutation": "Diamond", "rolls": { "Speed": "SSS", "Health": "SSS", "Damage": "SSS" } },
+    { "id": "u4174", "name": "Resurreccion", "lv": 250, "stars": 5, "mutation": "Diamond", "rolls": { "Speed": "SSS", "Health": "SSS", "Damage": "SSS" } },
+    { "id": "u5111", "name": "Resurreccion", "lv": 250, "stars": 5, "mutation": "Diamond", "rolls": { "Speed": "SSS", "Health": "SSS", "Damage": "SSS" } },
+    { "id": "u8766", "name": "Chainsaw Devil", "lv": 250, "stars": 5, "mutation": "Diamond", "rolls": { "Speed": "SSS", "Health": "SSS", "Damage": "SSS" } },
+    { "id": "u10823", "name": "Chainsaw Devil", "lv": 250, "stars": 5, "mutation": "Diamond", "rolls": { "Speed": "SSS", "Health": "SSS", "Damage": "SSS" } },
+    { "id": "u4265", "name": "Flame Hero (Hellflame)", "lv": 250, "stars": 5, "mutation": "Diamond", "rolls": { "Speed": "SSS", "Health": "B", "Damage": "SSS" } },
+    { "id": "u3769", "name": "Asta", "lv": 250, "stars": 5, "mutation": "Diamond", "rolls": { "Speed": "C", "Health": "SSS", "Damage": "SSS" } },
+    { "id": "u228", "name": "Bon", "lv": 250, "stars": 5, "mutation": "Diamond", "rolls": { "Speed": "SSS", "Health": "SSS", "Damage": "SSS" } },
+    { "id": "u1037", "name": "Joy Boy", "lv": 235, "stars": 5, "mutation": "Diamond", "rolls": { "Speed": "SSS", "Health": "SSS", "Damage": "SSS" } },
+    { "id": "u14765", "name": "Gilgamesh", "lv": 219, "stars": 5, "mutation": "Diamond", "rolls": { "Speed": "C", "Health": "D", "Damage": "A" } },
+    { "id": "u2031", "name": "Joy Boy", "lv": 215, "stars": 5, "mutation": "Diamond", "rolls": { "Speed": "SSS", "Health": "SSS", "Damage": "SSS" } },
+    { "id": "u14888", "name": "Gilgamesh", "lv": 161, "stars": 5, "mutation": "Diamond", "rolls": { "Speed": "D", "Health": "A", "Damage": "SS" } }
+  ],
+  "playerOwnedMetaGear": {
+    "StarPlatinumCap": [
+      { "id": "i11554", "power": 2785, "stat": "ManaGain", "value": 28 },
+      { "id": "i11565", "power": 2785, "stat": "HealthPct", "value": 14 },
+      { "id": "i12728", "power": 2785, "stat": "DamagePct", "value": 13 },
+      { "id": "i11555", "power": 2785, "stat": "DamagePct", "value": 13 },
+      { "id": "i5841", "power": 2785, "stat": "HealthPct", "value": 12 }
+    ],
+    "GodspeedTop": [
+      { "id": "i12785", "power": 2785, "stat": "HealthPct", "value": 21 },
+      { "id": "i4173", "power": 2785, "stat": "HealthPct", "value": 21 },
+      { "id": "i5574", "power": 2785, "stat": "HealthPct", "value": 20 },
+      { "id": "i11092", "power": 2785, "stat": "Armor", "value": 11 },
+      { "id": "i5573", "power": 2785, "stat": "Dodge", "value": 9 }
+    ],
+    "ScissorBlade": [
+      { "id": "i12640", "power": 2785, "stat": "AttackSpeed", "value": 17 },
+      { "id": "i13007", "power": 2785, "stat": "AttackSpeed", "value": 16 },
+      { "id": "i5831", "power": 2785, "stat": "DamagePct", "value": 15 },
+      { "id": "i13005", "power": 2785, "stat": "AttackSpeed", "value": 13 },
+      { "id": "i11511", "power": 2785, "stat": "AttackSpeed", "value": 12 }
+    ],
+    "RoseprismBow": [
+      { "id": "i3768", "power": 2785, "stat": "DamagePct", "value": 20 },
+      { "id": "i11230", "power": 2785, "stat": "DamagePct", "value": 20 },
+      { "id": "i12547", "power": 2785, "stat": "DamagePct", "value": 20 },
+      { "id": "i13014", "power": 2785, "stat": "AttackSpeed", "value": 17 },
+      { "id": "i9803", "power": 2785, "stat": "AttackSpeed", "value": 16 }
+    ],
+    "TwinShadowFangs": [
+      { "id": "i12857", "power": 2785, "stat": "DamagePct", "value": 22 },
+      { "id": "i12811", "power": 2785, "stat": "DamagePct", "value": 21 },
+      { "id": "i5806", "power": 2785, "stat": "DamagePct", "value": 21 },
+      { "id": "i5805", "power": 2785, "stat": "DamagePct", "value": 21 },
+      { "id": "i6024", "power": 2785, "stat": "AttackSpeed", "value": 18 }
+    ],
+    "MoonpetalBattleDress": [
+      { "id": "i12937", "power": 2785, "stat": "HealthPct", "value": 22 },
+      { "id": "i12697", "power": 2785, "stat": "HealthPct", "value": 20 },
+      { "id": "i12936", "power": 2785, "stat": "Armor", "value": 12 },
+      { "id": "i890", "power": 2785, "stat": "Armor", "value": 12 }
+    ],
+    "GrinningSkullMask": [
+      { "id": "i3766", "power": 2785, "stat": "ManaGain", "value": 29 },
+      { "id": "i12908", "power": 2785, "stat": "ManaGain", "value": 29 },
+      { "id": "i10286", "power": 2785, "stat": "HealthPct", "value": 15 }
+    ],
+    "StarfallArcherUniform": [
+      { "id": "i3557", "power": 2785, "stat": "HealthPct", "value": 22 },
+      { "id": "i4074", "power": 2785, "stat": "Armor", "value": 11 }
+    ]
+  }
+}
