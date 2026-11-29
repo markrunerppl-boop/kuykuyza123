@@ -145,6 +145,7 @@ local function main()
 			RaidEndWave = 0,
 			AutoBuyRaidShop = false,
 			RaidShopTarget = "All",
+			RaidOptimizerMode = "Push",
 			AutoTravelPvp = false,
 			AutoPvp = false,
 			AutoPvpReplay = true,
@@ -2942,6 +2943,264 @@ local function main()
 		end
 	end
 
+	function Helpers.GetRaidOptimizerModes()
+		return {
+			{ Id = "Push", Name = "Push (ดันเวฟไกลสุด Solo/All)" },
+			{ Id = "Party4", Name = "Party 4 (เน้นตี้ 4 คน)" },
+			{ Id = "SpeedFarm", Name = "Speed Farm (เคลียร์เวฟไวสุด)" },
+		}
+	end
+
+	function Helpers.DumpRaidLiveToFile()
+		local raidCfg = Helpers.RequireModule("RaidConfig", "Modules", "Gameplay", "RaidConfig")
+		local dungeonCfg = Helpers.RequireModule("DungeonConfig", "Modules", "Gameplay", "DungeonConfig")
+		local unitAb = Helpers.RequireModule("UnitAbilities", "Modules", "Gameplay", "UnitAbilities")
+		local itemCfg = Helpers.RequireModule("ItemConfig", "Modules", "Gameplay", "ItemConfig")
+		local inv = Helpers.Inventory
+		if type(inv) ~= "table" then
+			local req = Net.Remote("RequestInventory")
+			if req then pcall(function() req:FireServer() end) end
+			task.wait(0.8)
+			inv = Helpers.Inventory
+		end
+		local assetsUnits = ReplicatedStorage:FindFirstChild("Assets") and ReplicatedStorage.Assets:FindFirstChild("Units")
+		local unitDb = {}
+		if assetsUnits then
+			for _, asset in ipairs(assetsUnits:GetChildren()) do
+				local n = asset.Name
+				local cap = 250
+				if dungeonCfg and type(dungeonCfg.LevelCap) == "function" then
+					local okC, c = pcall(dungeonCfg.LevelCap, n)
+					if okC and type(c) == "number" then cap = c end
+				end
+				local ab = unitAb and type(unitAb.Get) == "function" and unitAb.Get(n) or nil
+				unitDb[n] = {
+					rarity = asset:GetAttribute("Rarity"),
+					levelCap = cap,
+					cast = type(ab) == "table" and ab.Cast or nil,
+					hitsAll = type(ab) == "table" and ab.HitsAll == true or false,
+					speedAura = type(ab) == "table" and ab.SpeedAura or nil,
+					damageAura = type(ab) == "table" and ab.DamageAura or nil,
+				}
+			end
+		end
+		local itemDb = {}
+		if type(itemCfg) == "table" and type(itemCfg.Items) == "table" then
+			for _, def in pairs(itemCfg.Items) do
+				if type(def) == "table" and def.Id then
+					local okE, eff = pcall(itemCfg.Effect, def.Id)
+					if okE and type(eff) == "table" and type(eff.Fx) == "table" then
+						itemDb[def.Id] = { name = def.Name, slot = def.Slot, rarity = def.Rarity, fx = eff.Fx }
+					end
+				end
+			end
+		end
+		local raidData = {}
+		if type(raidCfg) == "table" then
+			for k, v in pairs(raidCfg) do
+				if type(v) ~= "function" then raidData[k] = v end
+			end
+		end
+		local payload = {
+			exportedAt = os.date("!%Y-%m-%dT%H:%M:%SZ"),
+			placeId = game.PlaceId,
+			player = LocalPlayer.Name,
+			raidConfig = raidData,
+			unitDatabase = unitDb,
+			itemDatabase = itemDb,
+			team = type(inv) == "table" and inv.team or {},
+			unitCount = type(inv) == "table" and #(inv.units or {}) or 0,
+			itemCount = type(inv) == "table" and #(inv.items or {}) or 0,
+		}
+		local okEnc, encoded = pcall(HttpService.JSONEncode, HttpService, payload)
+		if okEnc and type(writefile) == "function" then
+			local path = (Config.Folder or "KuykuyHub") .. "/raid_live_dump.json"
+			if isfolder and makefolder and Config.Folder and not isfolder(Config.Folder) then
+				pcall(makefolder, Config.Folder)
+			end
+			local okW = pcall(writefile, path, encoded)
+			logAction("RAID", okW and ("ดัมพ์ข้อมูล Raid ล่าสุดลง " .. path .. " สำเร็จ") or "เขียนไฟล์ raid_live_dump.json ไม่สำเร็จ", okW)
+		else
+			logAction("RAID", "ไม่สามารถบันทึกไฟล์ JSON (writefile ไม่พร้อมใช้งาน)", false)
+		end
+	end
+
+	function Helpers.ApplyDynamicRaidMeta()
+		if LocalPlayer:GetAttribute("InBattle") == true then
+			logAction("RAID", "ไม่สามารถเปลี่ยนทีมระหว่างสู้ได้ กรุณารอจบรอบก่อน", false)
+			return
+		end
+		local inv = Helpers.Inventory
+		if type(inv) ~= "table" or type(inv.units) ~= "table" or type(inv.items) ~= "table" then
+			local req = Net.Remote("RequestInventory")
+			if req then pcall(function() req:FireServer() end) end
+			task.wait(0.8)
+			inv = Helpers.Inventory
+		end
+		if type(inv) ~= "table" then
+			logAction("RAID", "ไม่พบข้อมูลคลังผู้เล่น", false)
+			return
+		end
+		local dungeonCfg = Helpers.RequireModule("DungeonConfig", "Modules", "Gameplay", "DungeonConfig")
+		local unitAb = Helpers.RequireModule("UnitAbilities", "Modules", "Gameplay", "UnitAbilities")
+		local itemCfg = Helpers.RequireModule("ItemConfig", "Modules", "Gameplay", "ItemConfig")
+		local setSlotRem = Net.Remote("SetTeamSlot")
+		local equipRem = Net.Remote("EquipItem")
+		if not (dungeonCfg and unitAb and itemCfg and setSlotRem and equipRem) then
+			logAction("RAID", "โหลดโมดูลหรือ Remote จัดทีมไม่ครบ", false)
+			return
+		end
+
+		local mode = tostring(Core.Flags.RaidOptimizerMode or "Push")
+		local scoredUnits = {}
+		for _, u in pairs(inv.units) do
+			local okP, pwr = pcall(dungeonCfg.Power, u.name, u.level or 1, {
+				Stars = u.stars or 0, Mutation = u.mutation, Rolls = u.rolls, Items = {}
+			})
+			local basePwr = (okP and type(pwr) == "number") and pwr or 0
+			local ab = type(unitAb.Get) == "function" and unitAb.Get(u.name) or nil
+			local cast = type(ab) == "table" and ab.Cast or ""
+			local hitsAll = type(ab) == "table" and (ab.HitsAll == true or cast == "HitAll")
+			local isHealer = type(ab) == "table" and (cast == "SlugHeal" or cast == "HealAll" or ab.Role == "Healer")
+			local isFrontline = type(ab) == "table" and (ab.Arch == "Bruiser" or ab.Arch == "Tank")
+			local hasSpeedAura = type(ab) == "table" and (tonumber(ab.SpeedAura) or 0) > 0
+			local score = basePwr
+			if mode == "SpeedFarm" then
+				if hitsAll then score = score * 2.2 end
+				if hasSpeedAura then score = score * 1.9 end
+				if isFrontline then score = score * 0.55 end
+			else
+				if hitsAll then score = score * 1.65 end
+				if cast == "FreezeAll" then score = score * 1.55 end
+				if mode == "Party4" and isHealer then score = score * 2.0 end
+			end
+			table.insert(scoredUnits, {
+				u = u, score = score, basePwr = basePwr,
+				hitsAll = hitsAll, isHealer = isHealer, isFrontline = isFrontline,
+			})
+		end
+		table.sort(scoredUnits, function(a, b) return a.score > b.score end)
+
+		local chosen = {}
+		local usedUnit = {}
+		local function pickOne(pred)
+			for _, entry in ipairs(scoredUnits) do
+				if not usedUnit[entry.u.id] and pred(entry) then
+					usedUnit[entry.u.id] = true
+					table.insert(chosen, entry)
+					return true
+				end
+			end
+			return false
+		end
+
+		if mode == "Push" or mode == "Party4" then
+			pickOne(function(e) return e.isHealer and (e.u.level or 1) >= 150 end)
+			pickOne(function(e) return e.isFrontline and (e.u.level or 1) >= 150 end)
+		end
+		while #chosen < 5 do
+			if not pickOne(function() return true end) then break end
+		end
+		if #chosen == 0 then
+			logAction("RAID", "ไม่พบยูนิตสำหรับจัดทีม", false)
+			return
+		end
+
+		-- Pre-score items dynamically from ItemConfig.Effect
+		local bySlot = { Weapon = {}, Hat = {}, Clothing = {} }
+		for _, it in pairs(inv.items) do
+			local def = type(itemCfg.Get) == "function" and itemCfg.Get(it.def) or nil
+			local sl = def and def.Slot
+			if sl and bySlot[sl] then
+				local okE, eff = pcall(itemCfg.Effect, it.def)
+				local fx = (okE and type(eff) == "table" and type(eff.Fx) == "table") and eff.Fx or {}
+				local pv = type(it.passive) == "table" and (tonumber(it.passive.Value) or 0) or 0
+				local ps = type(it.passive) == "table" and tostring(it.passive.Stat or "") or ""
+				local pwr = tonumber(it.power) or 0
+				table.insert(bySlot[sl], { it = it, fx = fx, pv = pv, ps = ps, pwr = pwr })
+			end
+		end
+
+		local usedItem = {}
+		local function pickItem(slot, scoreFn)
+			local best, bestScore = nil, -1e9
+			for _, cand in ipairs(bySlot[slot]) do
+				if not usedItem[cand.it.id] then
+					local sc = scoreFn(cand)
+					if sc > bestScore then
+						bestScore = sc
+						best = cand
+					end
+				end
+			end
+			if best then usedItem[best.it.id] = true end
+			return best and best.it.id or nil
+		end
+
+		-- Unequip current team + chosen units to avoid item-in-use conflicts
+		local toClear = {}
+		for _, t in pairs(inv.team or {}) do
+			if type(t) == "table" and t.id then toClear[t.id] = true end
+		end
+		for _, e in ipairs(chosen) do toClear[e.u.id] = true end
+		for uid in pairs(toClear) do
+			for _, sl in ipairs({ "Weapon", "Hat", "Clothing" }) do
+				Net.Invoke(equipRem, uid, sl, nil)
+				task.wait(0.03)
+			end
+		end
+
+		local hasSoulGem = false
+		local summaryNames = {}
+		for idx, entry in ipairs(chosen) do
+			local uid = entry.u.id
+			table.insert(summaryNames, entry.u.name)
+			Net.Invoke(setSlotRem, idx, uid)
+			task.wait(0.05)
+
+			local wId = pickItem("Weapon", function(c)
+				local sc = c.pwr
+				if entry.isHealer then
+					if c.fx.ArrowOfHope then sc += 8000 end
+					if c.fx.DamageAura then sc += 4000 end
+					if c.ps == "AttackSpeed" then sc += c.pv * 40 end
+				else
+					if c.fx.Sunder and c.fx.Crit then sc += 7500 end
+					if c.fx.DoubleStrike then sc += 6200 end
+					if c.fx.DamageAura and mode == "SpeedFarm" then sc += 7000 end
+					if c.ps == "AttackSpeed" or c.ps == "DamagePct" then sc += c.pv * 35 end
+				end
+				return sc
+			end)
+			local hId = pickItem("Hat", function(c)
+				local sc = c.pwr
+				if c.fx.SpeedAura and c.fx.DamageAura then sc += 9000 + (c.fx.SpeedAura * 20000) end
+				if c.fx.DamageAura and not c.fx.SpeedAura then sc += 4000 end
+				if c.ps == "DamagePct" or c.ps == "ManaGain" or c.ps == "HealthPct" then sc += c.pv * 15 end
+				return sc
+			end)
+			local cId = pickItem("Clothing", function(c)
+				local sc = c.pwr
+				if entry.isHealer and not hasSoulGem and c.fx.SoulGem then
+					sc += 9500
+				elseif c.fx.Ramp then
+					sc += 8000
+				elseif c.fx.CastShield then
+					sc += 5500
+				end
+				if c.ps == "HealthPct" or c.ps == "Armor" then sc += c.pv * 25 end
+				return sc
+			end)
+			if entry.isHealer and cId then hasSoulGem = true end
+
+			if wId then Net.Invoke(equipRem, uid, "Weapon", wId); task.wait(0.04) end
+			if hId then Net.Invoke(equipRem, uid, "Hat", hId); task.wait(0.04) end
+			if cId then Net.Invoke(equipRem, uid, "Clothing", cId); task.wait(0.04) end
+		end
+
+		logAction("RAID", "จัดทีม Meta [" .. mode .. "] สำเร็จ: " .. table.concat(summaryNames, ", "), true)
+	end
+
 	function Loops.AutoTravelBossTick()
 		if os.clock() - Loops.lastTravelAt < 5 then return end
 		if Helpers.IsBossPlace() then return end
@@ -5554,6 +5813,14 @@ local function main()
 		if on then Loops.StartAutoBuyRaidShop() end
 	end)
 	UI.OptionSelect("RaidShopTarget", "All", Helpers.GetRaidShopOptions, "ไอเทม Raid Shop: ", "RebuildRaidShop")
+	UI.Section("🧠 Dynamic Raid Meta (Real-Time ตามแพตช์แมพ)")
+	UI.OptionSelect("RaidOptimizerMode", "Push", Helpers.GetRaidOptimizerModes, "โหมดจัดทีม Raid: ", "RebuildRaidOptMode")
+	UI.Button("⚔️ จัดทีม & ใส่ของ Raid อัตโนมัติ (Real-Time)", function()
+		task.spawn(Helpers.ApplyDynamicRaidMeta)
+	end)
+	UI.Button("📦 ดัมพ์ข้อมูล Raid ล่าสุดลงไฟล์ JSON", function()
+		task.spawn(Helpers.DumpRaidLiveToFile)
+	end)
 
 	UI.CreateTab("PvP", "⚡ PvP/อื่นๆ")
 	UI.Section("🚀 Ultimate FPS Boost (บูส FPS + โชว์สถิติฟาร์ม)")
