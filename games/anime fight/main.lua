@@ -3299,6 +3299,7 @@ local function main()
 			{ id = "ManaBurst", name = "เจนมานา/เริ่มเวฟสกิลเลย (70% Mana + คืนมานา)" },
 			{ id = "MaxAtkSpeed", name = "ตีเร็วสุดขีด (Max Attack Speed + Ramp + ASPD Aura)" },
 			{ id = "BossMelt", name = "Boss Melt (Sunder + ซ้อน Anti-Boss +80%)" },
+			{ id = "ArmorBreak", name = "เจาะเกราะ/ทะลุโล่ (Kabutowari + Zaku + Sunder)" },
 			{ id = "CritStack", name = "Full Crit/ASPD (Scissor + StarPlatinum + Godspeed)" },
 			{ id = "SustainCounter", name = "Sustain & Counter (ตัดฮีล 50% + โล่/Parry/กัน One-Shot)" },
 			{ id = "SkillSpamCC", name = "Skill Spam & CC (ManaGain + ตีเบิ้ล/พาราไลซ์)" },
@@ -3574,6 +3575,7 @@ local function main()
 						lifesteal = txtL:find("heals for", 1, true) ~= nil and txtL:find("damage dealt", 1, true) ~= nil,
 						bossDmg = txtL:find("bosses and elites", 1, true) ~= nil,
 						armorPierce = txtL:find("ignore shields", 1, true) ~= nil or txtL:find("damage reduction", 1, true) ~= nil,
+						armorMelt = txtL:find("armor is gone", 1, true) ~= nil,
 						burnOrPoison = txtL:find("burns", 1, true) ~= nil or txtL:find("poison", 1, true) ~= nil,
 						mana = txtL:find("mana", 1, true) ~= nil,
 						execute = txtL:find("executes below", 1, true) ~= nil or txtL:find("below 25% hp", 1, true) ~= nil,
@@ -3713,6 +3715,7 @@ local function main()
 			{ id = "ManaBurst", label = "เจนมานา/เริ่มเวฟสกิลเลย (70% Mana + คืนมานา)" },
 			{ id = "MaxAtkSpeed", label = "ตีเร็วสุดขีด (Max Attack Speed + Ramp + ASPD Aura)" },
 			{ id = "BossMelt", label = "Boss Melt (Sunder + ซ้อน Anti-Boss +80%)" },
+			{ id = "ArmorBreak", label = "เจาะเกราะ/ทะลุโล่ (Kabutowari + Zaku + Sunder)" },
 			{ id = "SustainCounter", label = "Sustain & Counter (ตัดฮีล 50% + โล่/Parry/กัน One-Shot)" },
 			{ id = "CritStack", label = "Full Crit/ASPD (Scissor + StarPlatinum + Godspeed)" },
 			{ id = "SkillSpamCC", label = "Skill Spam & CC (ManaGain + ตีเบิ้ล/พาราไลซ์)" },
@@ -3786,6 +3789,14 @@ local function main()
 							sc += 9500
 						end
 						if c.ps == "DamagePct" or c.ps == "AttackSpeed" then sc += c.pv * 65 end
+					elseif stratId == "ArmorBreak" then
+						-- Pierce shields/DR (Kabutowari) + Melt armor (ZakuHeatHawk) + 1x Sunder (ScissorBlade)
+						if teamHas.sunderCount == 0 and f.sunder and f.crit then sc += 16200
+						elseif f.armorPierce then sc += 16500
+						elseif f.armorMelt then sc += 15800
+						elseif f.bossDmg then sc += 13500
+						elseif f.sunder then sc += 12000 end
+						if c.ps == "AttackSpeed" or c.ps == "DamagePct" or c.ps == "CritChance" then sc += c.pv * 65 end
 					elseif stratId == "CritStack" then
 						if f.sunder and f.crit then sc += 15000 end
 						if f.bossDmg and isBossMode then sc += 11000 end
@@ -3852,7 +3863,7 @@ local function main()
 						if c.ps == "AttackSpeed" or c.ps == "DamagePct" or c.ps == "CritChance" then sc += c.pv * 55 end
 					end
 				elseif c.slot == "Hat" then
-					if entry.isHealer and (stratId == "Wave30Push" or stratId == "AutoMeta" or stratId == "TankReflect" or stratId == "SustainCounter") then
+					if entry.isHealer and (stratId == "Wave30Push" or stratId == "ArmorBreak" or stratId == "AutoMeta" or stratId == "TankReflect" or stratId == "SustainCounter") then
 						-- Keep Tsunade/Healer alive at range 4.5 (antiOneShot / invincible > team aura)
 						if f.antiOneShot and f.lifesteal then sc += 17500
 						elseif f.antiOneShot then sc += 16800
@@ -3936,7 +3947,7 @@ local function main()
 					-- Move SoulGem (MoonpetalBattleDress) OFF the Healer onto a leveling/secondary unit so Healer can wear real armor/shield/parry
 					if (needNoDeath or stratId == "Wave30Push" or stratId == "CarryLeveling" or stratId == "TankReflect") and not teamHas.soulGem and f.soulGem and (not entry.isHealer or #targetEntries == 1) then
 						sc += 18000
-					elseif entry.isHealer and (stratId == "Wave30Push" or stratId == "AutoMeta" or stratId == "TankReflect" or stratId == "SustainCounter") then
+					elseif entry.isHealer and (stratId == "Wave30Push" or stratId == "ArmorBreak" or stratId == "AutoMeta" or stratId == "TankReflect" or stratId == "SustainCounter") then
 						-- Healer frontline survivability: Shield+Regen (Amestris) / Parry (Wraith) / Revive (Saber)
 						if f.shield and f.regen then sc += 17200
 						elseif f.parry then sc += 16800
