@@ -3293,6 +3293,7 @@ local function main()
 	function Helpers.GetSmartGearPresets()
 		return {
 			{ id = "AutoMeta", name = "Auto Meta (จัดตามโหมด/ด่านอัตโนมัติ)" },
+			{ id = "Wave30Push", name = "ดันเวฟ 30+ (HitAll + Tsunade อึด + SoulGem แยกตัว)" },
 			{ id = "CarryLeveling", name = "ทีมแบกเก็บเวล (ตัวแบกดาเมจ + ตัวเวลบัฟ/กันตาย)" },
 			{ id = "TankReflect", name = "ถึก + ดูดเลือด + เกราะสะท้อน + กันตาย" },
 			{ id = "ManaBurst", name = "เจนมานา/เริ่มเวฟสกิลเลย (70% Mana + คืนมานา)" },
@@ -3685,6 +3686,7 @@ local function main()
 		end)
 
 		local STRATEGIES = {
+			{ id = "Wave30Push", label = "ดันเวฟ 30+ (HitAll + Tsunade อึด + SoulGem แยกตัว)" },
 			{ id = "CarryLeveling", label = "ทีมแบกเก็บเวล (ตัวแบกดาเมจ + ตัวเวลบัฟ/กันตาย)" },
 			{ id = "TankReflect", label = "ถึก + ดูดเลือด + เกราะสะท้อน + กันตาย" },
 			{ id = "ManaBurst", label = "เจนมานา/เริ่มเวฟสกิลเลย (70% Mana + คืนมานา)" },
@@ -3821,7 +3823,15 @@ local function main()
 						if c.ps == "AttackSpeed" or c.ps == "DamagePct" or c.ps == "CritChance" then sc += c.pv * 55 end
 					end
 				elseif c.slot == "Hat" then
-					if stratId == "CarryLeveling" then
+					if entry.isHealer and (stratId == "Wave30Push" or stratId == "AutoMeta" or stratId == "TankReflect" or stratId == "SustainCounter") then
+						-- Keep Tsunade/Healer alive at range 4.5 (antiOneShot / invincible > team aura)
+						if f.antiOneShot and f.lifesteal then sc += 17500
+						elseif f.antiOneShot then sc += 16800
+						elseif f.antiCC and needAntiCC then sc += 15500
+						elseif f.speedAura and f.teamAura then sc += 12000 end
+						if c.ps == "HealthPct" then sc += c.pv * 75
+						elseif c.ps == "DamagePct" then sc += c.pv * 45 end
+					elseif stratId == "CarryLeveling" then
 						-- Stack StarPlatinumCap across team (team aura doesn't depend on unit level!), or antiOneShot on fragile leveling units if needed
 						if f.speedAura and f.teamAura then sc += 15500
 						elseif entry.isLeveling and f.antiOneShot then sc += 14000
@@ -3890,8 +3900,16 @@ local function main()
 						elseif c.ps == "HealthPct" then sc += c.pv * 35 end
 					end
 				elseif c.slot == "Clothing" then
-					if (needNoDeath or stratId == "CarryLeveling" or stratId == "TankReflect") and not teamHas.soulGem and f.soulGem and (entry.isHealer or entry.isLeveling or #targetEntries == 1) then
+					-- Move SoulGem (MoonpetalBattleDress) OFF the Healer onto a leveling/secondary unit so Healer can wear real armor/shield/parry
+					if (needNoDeath or stratId == "Wave30Push" or stratId == "CarryLeveling" or stratId == "TankReflect") and not teamHas.soulGem and f.soulGem and (not entry.isHealer or #targetEntries == 1) then
 						sc += 18000
+					elseif entry.isHealer and (stratId == "Wave30Push" or stratId == "AutoMeta" or stratId == "TankReflect" or stratId == "SustainCounter") then
+						-- Healer frontline survivability: Shield+Regen (Amestris) / Parry (Wraith) / Revive (Saber)
+						if f.shield and f.regen then sc += 17200
+						elseif f.parry then sc += 16800
+						elseif f.revive and not noReviveMode then sc += 15500
+						elseif f.dmgReduce then sc += 14000 end
+						if c.ps == "HealthPct" or c.ps == "Armor" or c.ps == "Dodge" then sc += c.pv * 75 end
 					elseif stratId == "CarryLeveling" then
 						if entry.isLeveling then
 							if f.teamDeathBuff then sc += 16000
