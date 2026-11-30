@@ -149,6 +149,7 @@ local function main()
 			RaidShopTarget = "All",
 			RaidOptimizerMode = "Push",
 			SmartGearMode = "Raid_Push",
+			SmartGearPreset = "AutoMeta",
 			SmartGearScope = "EquipTeamOnly",
 			AutoTravelPvp = false,
 			AutoPvp = false,
@@ -3250,6 +3251,18 @@ local function main()
 		return list
 	end
 
+	function Helpers.GetSmartGearPresets()
+		return {
+			{ id = "AutoMeta", name = "Auto Meta (จัดตามโหมด/ด่านอัตโนมัติ)" },
+			{ id = "CarryLeveling", name = "ทีมแบกเก็บเวล (ตัวแบกดาเมจ + ตัวเวลบัฟ/กันตาย)" },
+			{ id = "TankReflect", name = "ถึก + ดูดเลือด + เกราะสะท้อน + กันตาย" },
+			{ id = "BossMelt", name = "Boss Melt (Sunder + ซ้อน Anti-Boss +80%)" },
+			{ id = "CritStack", name = "Full Crit/ASPD (Scissor + StarPlatinum + Godspeed)" },
+			{ id = "SustainCounter", name = "Sustain & Counter (ตัดฮีล 50% + โล่/Parry/กัน One-Shot)" },
+			{ id = "SkillSpamCC", name = "Skill Spam & CC (ManaGain + ตีเบิ้ล/พาราไลซ์)" },
+		}
+	end
+
 	function Helpers.GetSmartGearScopes()
 		return {
 			{ id = "EquipTeamOnly", name = "ใส่ของให้ทีมปัจจุบันเท่านั้น (ไม่เปลี่ยนตัว)" },
@@ -3506,6 +3519,12 @@ local function main()
 						healBoost = txtL:find("heals on this unit's team", 1, true) ~= nil,
 						skillEcho = txtL:find("abilities also", 1, true) ~= nil,
 						manaVeil = txtL:find("paid from mana", 1, true) ~= nil or txtL:find("starts each floor with", 1, true) ~= nil,
+						reflect = txtL:find("reflects", 1, true) ~= nil,
+						dmgReduce = txtL:find("less damage", 1, true) ~= nil,
+						regen = txtL:find("regenerates", 1, true) ~= nil,
+						teamDeathBuff = txtL:find("ally falls", 1, true) ~= nil,
+						stunOrParalyze = txtL:find("stun", 1, true) ~= nil or txtL:find("paralyz", 1, true) ~= nil,
+						killStack = txtL:find("dies near this unit", 1, true) ~= nil or txtL:find("every kill heals", 1, true) ~= nil,
 					}
 
 					if flags.soulGem then hasInBag.soulGem = true end
@@ -3558,6 +3577,20 @@ local function main()
 		local curTeamSig = table.concat(curSigParts, "|")
 
 		-- Weakness Audit (Button 2: Always audit currently equipped inv.team)
+		-- Tag Carry vs Leveling units in target team based on relative Power
+		local maxTeamPwr = 0
+		local teamHasHealer = false
+		for _, e in ipairs(targetEntries) do
+			if e.basePwr > maxTeamPwr then maxTeamPwr = e.basePwr end
+			if e.isHealer then teamHasHealer = true end
+		end
+		local levelingCount = 0
+		for _, e in ipairs(targetEntries) do
+			e.isCarry = (maxTeamPwr <= 0) or (e.basePwr >= maxTeamPwr * 0.6)
+			e.isLeveling = (not e.isCarry) and (not e.isHealer)
+			if e.isLeveling then levelingCount += 1 end
+		end
+
 		local auditReasons = {}
 		if isReanalyze then
 			local curSoulGem, curAntiHeal, curAntiHeal50, curRevive, curAntiCC, curAuraHat, curSunder, curBossDmg, curShield = 0, 0, 0, 0, 0, 0, 0, 0, 0
@@ -3583,17 +3616,19 @@ local function main()
 				end
 			end
 
+			if levelingCount > 0 then table.insert(auditReasons, "ทีมมีตัวเก็บเวล " .. levelingCount .. " ตัว (Power < 60% ตัวแบก)") end
+			if not teamHasHealer and (needNoDeath or isBossMode or isRaidMode) then table.insert(auditReasons, "ทีมไม่มีตัวฮีล") end
 			if emptySlots > 0 then table.insert(auditReasons, "ช่องว่าง " .. emptySlots .. " ช่อง") end
 			if curSoulGem > 1 then table.insert(auditReasons, "SoulGem ซ้ำ " .. curSoulGem .. " ชิ้น") end
-			if curSoulGem == 0 and needNoDeath and hasInBag.soulGem then table.insert(auditReasons, "ขาด SoulGem กันตาย") end
+			if curSoulGem == 0 and (needNoDeath or levelingCount > 0) and hasInBag.soulGem then table.insert(auditReasons, "ขาด SoulGem กันตาย") end
 			if curAntiHeal50 == 0 and needAntiHeal and hasInBag.antiHeal50 then table.insert(auditReasons, "ขาดตัดฮีล 50%") end
 			if noReviveMode and curRevive > 0 then table.insert(auditReasons, "ใส่ Revive ในด่าน NoRevive") end
 			if needAntiCC and curAntiCC == 0 and hasInBag.antiCC then table.insert(auditReasons, "ขาดกัน Stun/Freeze") end
 			if isBossMode and curBossDmg == 0 and curSunder >= 3 then table.insert(auditReasons, "ใส่ Sunder ซ้ำ " .. curSunder .. " ชิ้นแต่ขาดอาวุธ +80% Boss Dmg") end
-			if curShield == 0 and (needNoDeath or isBossMode) then table.insert(auditReasons, "ขาดเสื้อโล่/กัน One-Shot") end
+			if curShield == 0 and (needNoDeath or isBossMode or levelingCount > 0) then table.insert(auditReasons, "ขาดเสื้อโล่/กัน One-Shot") end
 		end
 
-		-- Assign support/healer first so unique team items (RoseprismBow, SoulGem, GrinningSkullMask) go to them
+		-- Assign support/healer and leveling units first so unique team-save/buff items (RoseprismBow, SoulGem) land on them
 		local assignOrder = {}
 		for i, e in ipairs(targetEntries) do
 			table.insert(assignOrder, { slotIdx = i, entry = e })
@@ -3604,10 +3639,12 @@ local function main()
 		end)
 
 		local STRATEGIES = {
+			{ id = "CarryLeveling", label = "ทีมแบกเก็บเวล (ตัวแบกดาเมจ + ตัวเวลบัฟ/กันตาย)" },
+			{ id = "TankReflect", label = "ถึก + ดูดเลือด + เกราะสะท้อน + กันตาย" },
 			{ id = "BossMelt", label = "Boss Melt (Sunder + ซ้อน Anti-Boss +80%)" },
-			{ id = "CritStack", label = "Full Crit/ASPD Stack (ซ้อน ScissorBlade + StarPlatinum + Godspeed)" },
 			{ id = "SustainCounter", label = "Sustain & Counter (ตัดฮีล 50% + โล่/Parry/กัน One-Shot)" },
-			{ id = "SkillSpamCC", label = "Skill Spam & CC (ManaGain + ตีเบิ้ล/พาราไลซ์/ดูดมานา)" },
+			{ id = "CritStack", label = "Full Crit/ASPD (Scissor + StarPlatinum + Godspeed)" },
+			{ id = "SkillSpamCC", label = "Skill Spam & CC (ManaGain + ตีเบิ้ล/พาราไลซ์)" },
 		}
 
 		local function buildPlanForStrategy(stratId, penalizeCurSet)
@@ -3624,20 +3661,47 @@ local function main()
 				if f.antiHeal50 and teamHas.antiHeal50 then sc -= 9000 end
 				if noReviveMode and f.revive then sc -= 15000 end
 
-				-- Optional gentle penalty on currently worn non-healer gear when forcing a fresh test set
+				-- Strong penalty on currently worn repeated items when forcing a visibly different set
 				if penalizeCurSet and not entry.isHealer and (curTeamDefCounts[idName] or 0) >= 2 then
-					sc -= 3500
+					sc -= 12000
 				end
 
-				local isUnderleveled = (entry.u.level or 1) < 200
+				local isUnderleveled = entry.isLeveling or (entry.u.level or 1) < 200
 
 				if c.slot == "Weapon" then
 					if entry.isHealer then
 						if f.arrowOfHope and not teamHas.roseprism then sc += 16000 end
 						if f.teamAura then sc += 6000 end
 						if c.ps == "AttackSpeed" then sc += c.pv * 60 end
+					elseif stratId == "CarryLeveling" then
+						if entry.isLeveling then
+							-- Leveling units carry team-heal/buff/CC weapons so the Carry stays alive and hits harder
+							if f.arrowOfHope and not teamHas.roseprism then sc += 17000
+							elseif f.shield or f.dmgReduce then sc += 14000
+							elseif f.stunOrParalyze or c.fx.DoubleStrike then sc += 13000
+							elseif f.teamAura then sc += 12000
+							elseif f.sunder then sc += 10000 end
+							if c.ps == "AttackSpeed" then sc += c.pv * 65 end
+						else
+							-- Carry units get maximum damage + sustain
+							if teamHas.sunderCount == 0 and f.sunder and f.crit then sc += 15500
+							elseif f.killStack then sc += 15000
+							elseif isBossMode and f.bossDmg then sc += 14800
+							elseif f.sunder and f.crit then sc += 13500
+							elseif c.fx.DoubleStrike then sc += 12000
+							elseif f.lifesteal then sc += 11000 end
+							if c.ps == "DamagePct" or c.ps == "AttackSpeed" or c.ps == "CritChance" then sc += c.pv * 65 end
+						end
+					elseif stratId == "TankReflect" then
+						-- Lifesteal + Shield + Survivability weapons
+						if f.arrowOfHope and not teamHas.roseprism and (entry.isLeveling or entry.isHealer) then sc += 16000
+						elseif f.lifesteal and f.antiHeal50 then sc += 16500
+						elseif f.lifesteal then sc += 15000
+						elseif f.shield then sc += 14000
+						elseif c.fx.DoubleStrike then sc += 11000
+						elseif teamHas.sunderCount == 0 and f.sunder then sc += 10500 end
+						if c.ps == "AttackSpeed" or c.ps == "DamagePct" then sc += c.pv * 55 end
 					elseif stratId == "BossMelt" then
-						-- 1st DPS opens Sunder (+15% team dmg), remaining stack AntiMagicDemonSword (+80% Boss) / Kabutowari
 						if teamHas.sunderCount == 0 and f.sunder and f.crit then
 							sc += 14500
 						elseif f.bossDmg then
@@ -3672,7 +3736,7 @@ local function main()
 						if teamHas.sunderCount == 0 and f.sunder then sc += 11500 end
 						if c.ps == "AttackSpeed" or c.ps == "CritChance" then sc += c.pv * 60 end
 					else
-						-- AutoMeta (Button 1): Max damage stackable for selected mode
+						-- AutoMeta (Button 1 default): Max damage stackable for selected mode
 						if isBossMode then
 							if teamHas.sunderCount == 0 and f.sunder and f.crit then
 								sc += 14000
@@ -3694,13 +3758,37 @@ local function main()
 						if c.ps == "AttackSpeed" or c.ps == "DamagePct" or c.ps == "CritChance" then sc += c.pv * 55 end
 					end
 				elseif c.slot == "Hat" then
-					if stratId == "SustainCounter" then
-						if needAntiHeal and not teamHas.antiHeal50 and f.antiHeal50 and entry.isHealer then
+					if stratId == "CarryLeveling" then
+						-- Stack StarPlatinumCap across team (team aura doesn't depend on unit level!), or antiOneShot on fragile leveling units if needed
+						if f.speedAura and f.teamAura then sc += 15500
+						elseif entry.isLeveling and f.antiOneShot then sc += 14000
+						elseif f.teamAura then sc += 11500
+						elseif f.lifesteal then sc += 10000 end
+						if entry.isLeveling and c.ps == "HealthPct" then sc += c.pv * 60
+						elseif c.ps == "DamagePct" or c.ps == "ManaGain" then sc += c.pv * 55 end
+					elseif stratId == "TankReflect" then
+						-- Invincible / Anti-OneShot / Lifesteal / Anti-Heal Hats
+						if needAntiHeal and not teamHas.antiHeal50 and f.antiHeal50 and (entry.isHealer or entry.isLeveling) then
+							sc += 17000
+						elseif f.antiOneShot and f.lifesteal then
+							sc += 16500
+						elseif f.antiOneShot then
+							sc += 15500
+						elseif f.lifesteal then
+							sc += 14500
+						elseif f.antiCC then
+							sc += 13000
+						elseif f.speedAura and f.teamAura then
+							sc += 10000
+						end
+						if c.ps == "HealthPct" then sc += c.pv * 75 end
+					elseif stratId == "SustainCounter" then
+						if needAntiHeal and not teamHas.antiHeal50 and f.antiHeal50 and (entry.isHealer or entry.isLeveling) then
 							sc += 17000
 						elseif (isUnderleveled or entry.isFrontline) and f.antiOneShot then
-							sc += 15000
+							sc += 15500
 						elseif needAntiCC and f.antiCC then
-							sc += 13500
+							sc += 14000
 						elseif f.speedAura and f.teamAura then
 							sc += 11500
 						end
@@ -3716,7 +3804,6 @@ local function main()
 						end
 						if c.ps == "ManaGain" then sc += c.pv * 80 end
 					else
-						-- AutoMeta / BossMelt / CritStack: Stack StarPlatinumCap (5x = +60% ASPD/Dmg), 1x AntiHeal50 for healing bosses
 						if needAntiHeal and mode ~= "Raid_Push" and mode ~= "Raid_Party4" and mode ~= "Boss_DIO" and not teamHas.antiHeal50 and f.antiHeal50 and entry.isHealer then
 							sc += 17000
 						elseif f.speedAura and f.teamAura then
@@ -3729,13 +3816,37 @@ local function main()
 						elseif c.ps == "HealthPct" then sc += c.pv * 35 end
 					end
 				elseif c.slot == "Clothing" then
-					if needNoDeath and not teamHas.soulGem and f.soulGem and (entry.isHealer or #targetEntries == 1) then
-						sc += 17500
+					if (needNoDeath or stratId == "CarryLeveling" or stratId == "TankReflect") and not teamHas.soulGem and f.soulGem and (entry.isHealer or entry.isLeveling or #targetEntries == 1) then
+						sc += 18000
+					elseif stratId == "CarryLeveling" then
+						if entry.isLeveling then
+							if f.teamDeathBuff then sc += 16000
+							elseif f.parry or f.shield then sc += 15000
+							elseif f.teamAura then sc += 14000
+							elseif f.reflect or f.dmgReduce then sc += 12500 end
+							if c.ps == "HealthPct" or c.ps == "Armor" or c.ps == "Dodge" then sc += c.pv * 65 end
+						else
+							if f.ramp and f.dodge then sc += 14500
+							elseif f.shield or f.parry then sc += 12500
+							elseif f.reflect then sc += 10500 end
+							if c.ps == "HealthPct" or c.ps == "Armor" or c.ps == "Dodge" then sc += c.pv * 50 end
+						end
+					elseif stratId == "TankReflect" then
+						-- Reflect + Parry + Shield + Revive + Damage Reduction
+						if f.reflect and (f.dmgReduce or f.antiCC or f.regen) then sc += 16500
+						elseif f.reflect then sc += 15500
+						elseif f.parry then sc += 15000
+						elseif f.shield and f.regen then sc += 14800
+						elseif f.revive and not noReviveMode then sc += 14000
+						elseif f.dmgReduce then sc += 13000 end
+						if c.ps == "Armor" or c.ps == "HealthPct" or c.ps == "Dodge" then sc += c.pv * 75 end
 					elseif stratId == "SustainCounter" then
 						if f.parry or f.shield then
-							sc += 14500
+							sc += 15000
 						elseif f.teamAura then
-							sc += 13000
+							sc += 13500
+						elseif f.reflect then
+							sc += 12500
 						elseif f.ramp and f.dodge then
 							sc += 9500
 						end
@@ -3747,7 +3858,6 @@ local function main()
 							sc += 11000
 						end
 					else
-						-- AutoMeta / BossMelt / CritStack: Stack GodspeedTop (+30% Dodge, +100% ASPD Ramp)
 						if f.ramp and f.dodge then
 							sc += 14000
 						elseif f.shield then
@@ -3805,15 +3915,21 @@ local function main()
 			return builtPlan, table.concat(sigParts, "|")
 		end
 
-		local plan, newSig, chosenStratLabel = nil, "", "Auto Meta (" .. mode .. ")"
+		local selectedPreset = tostring(Core.Flags.SmartGearPreset or "AutoMeta")
+		local plan, newSig, chosenStratLabel = nil, "", selectedPreset
 		if not isReanalyze then
-			plan, newSig = buildPlanForStrategy("AutoMeta", false)
+			for _, st in ipairs(STRATEGIES) do
+				if st.id == selectedPreset then chosenStratLabel = st.label; break end
+			end
+			if selectedPreset == "AutoMeta" then chosenStratLabel = "Auto Meta (" .. mode .. ")" end
+			plan, newSig = buildPlanForStrategy(selectedPreset, false)
 		else
-			-- Try up to 4 strategies to guarantee a genuinely different loadout when user wants to test/fix a loss
+			-- Try up to #STRATEGIES with strong penalty when needed to guarantee a visibly different loadout
 			for stepOffset = 0, #STRATEGIES - 1 do
 				local idx = ((stState.attempt - 1 + stepOffset) % #STRATEGIES) + 1
 				local strat = STRATEGIES[idx]
-				local candPlan, candSig = buildPlanForStrategy(strat.id, stepOffset >= 2)
+				local usePenalty = (stepOffset >= 1) or (strat.id == "TankReflect") or (strat.id == "SustainCounter") or (strat.id == "SkillSpamCC")
+				local candPlan, candSig = buildPlanForStrategy(strat.id, usePenalty)
 				plan, newSig, chosenStratLabel = candPlan, candSig, strat.label
 				if candSig ~= curTeamSig then
 					stState.attempt = idx
@@ -6596,6 +6712,7 @@ local function main()
 	end)
 	UI.Section("⚙️ Smart Gear Optimizer (Real-Time ตามตัว & ด่าน)")
 	UI.SingleDropdown("โหมด/ด่านเป้าหมาย: ", "SmartGearMode", "Raid_Push", Helpers.GetSmartGearModes, "โหมดจัดของ: ", "RebuildSmartGearMode")
+	UI.SingleDropdown("เซ็ต/สไตล์ของ: ", "SmartGearPreset", "AutoMeta", Helpers.GetSmartGearPresets, "เซ็ตของ: ", "RebuildSmartGearPreset")
 	UI.OptionSelect("SmartGearScope", "EquipTeamOnly", Helpers.GetSmartGearScopes, "ขอบเขตการจัด: ", "RebuildSmartGearScope")
 	UI.Button("⚡ กดปุ่มเดียวใส่ของให้เหมาะกับทีม & ด่าน", function()
 		task.spawn(function() Helpers.ApplySmartGear(false) end)
