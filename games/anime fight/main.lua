@@ -2610,7 +2610,7 @@ local function main()
 	end
 
 	function Loops.TryRaidEndWave(): boolean
-		if not Helpers.IsRaidPlace() then return false end
+		if not (Core.Flags.AutoRaid and Helpers.IsRaidPlace()) then return false end
 		local endWave = math.floor(tonumber(Core.Flags.RaidEndWave) or 0)
 		if endWave <= 0 then return false end
 		if LocalPlayer:GetAttribute("InBattle") ~= true then
@@ -5310,7 +5310,7 @@ local function main()
 			end
 		end)
 		Core:Connect(LocalPlayer:GetAttributeChangedSignal("BattleFloor"), function()
-			if Helpers.IsRaidPlace() and (tonumber(Core.Flags.RaidEndWave) or 0) > 0 then
+			if Core.Flags.AutoRaid and Helpers.IsRaidPlace() and (tonumber(Core.Flags.RaidEndWave) or 0) > 0 then
 				task.defer(Loops.TryRaidEndWave)
 			end
 		end)
@@ -6895,7 +6895,7 @@ local function main()
 		logAction("CFG", "Auto Raid Return: " .. (on and "ON" or "OFF"), on)
 		if on then Loops.StartAutoRaidReturn() end
 	end)
-	UI.NumberInput("ออกเข้าใหม่เมื่อถึงเวฟ (0 = ไม่จำกัด)", "RaidEndWave", 0)
+	UI.NumberInput("ออกเข้าใหม่เมื่อถึงเวฟ (0 = ปิด, เฉพาะตอนเปิด Auto Raid)", "RaidEndWave", 0)
 	UI.Toggle("ซื้อของร้าน Raid Merchant อัตโนมัติ", "AutoBuyRaidShop", function(on)
 		logAction("CFG", "Auto Buy Raid Shop: " .. (on and "ON" or "OFF"), on)
 		if on then Loops.StartAutoBuyRaidShop() end
