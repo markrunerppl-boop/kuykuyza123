@@ -3333,6 +3333,22 @@ local function main()
 		local noReviveMode = (mode == "Boss_SaberAlter")
 		local needArmorPierce = (mode == "Boss_SaberAlter")
 
+		-- Real-time gimmick detection for newly patched bosses in BossConfig
+		if isBossMode and mode ~= "Boss_All" then
+			local bKey = mode:sub(6)
+			local bossCfg = Helpers.RequireModule("BossConfig", "Modules", "Gameplay", "BossConfig")
+			local bData = type(bossCfg) == "table" and type(bossCfg.Bosses) == "table" and bossCfg.Bosses[bKey] or nil
+			if type(bData) == "table" then
+				local okJ, jTxt = pcall(HttpService.JSONEncode, HttpService, bData)
+				local bTxt = string.lower(okJ and tostring(jTxt) or "")
+				if bTxt:find("lifesteal", 1, true) or bTxt:find("bloodfeast", 1, true) or bTxt:find("heal", 1, true) then needAntiHeal = true end
+				if bTxt:find("freeze", 1, true) or bTxt:find("stun", 1, true) or bTxt:find("timestop", 1, true) then needAntiCC = true end
+				if bTxt:find("norevive", 1, true) or bTxt:find("no_revive", 1, true) then noReviveMode = true end
+				if bTxt:find("reduction", 1, true) or bTxt:find("guard", 1, true) or bTxt:find("shield", 1, true) then needArmorPierce = true end
+				if bTxt:find("arise", 1, true) or bTxt:find("onkill", 1, true) or bTxt:find("killheal", 1, true) then needNoDeath = true end
+			end
+		end
+
 		-- Build live unit metadata map
 		local unitById = {}
 		local function profileUnit(u)
@@ -3485,6 +3501,11 @@ local function main()
 						burnOrPoison = txtL:find("burns", 1, true) ~= nil or txtL:find("poison", 1, true) ~= nil,
 						mana = txtL:find("mana", 1, true) ~= nil,
 						execute = txtL:find("executes below", 1, true) ~= nil or txtL:find("below 25% hp", 1, true) ~= nil,
+						antiOneShot = txtL:find("no single hit", 1, true) ~= nil or txtL:find("invincible for", 1, true) ~= nil or txtL:find("drops below 30% hp", 1, true) ~= nil,
+						parry = txtL:find("parried", 1, true) ~= nil or txtL:find("countered", 1, true) ~= nil or txtL:find("blocks one hit", 1, true) ~= nil,
+						healBoost = txtL:find("heals on this unit's team", 1, true) ~= nil,
+						skillEcho = txtL:find("abilities also", 1, true) ~= nil,
+						manaVeil = txtL:find("paid from mana", 1, true) ~= nil or txtL:find("starts each floor with", 1, true) ~= nil,
 					}
 
 					if flags.soulGem then hasInBag.soulGem = true end
@@ -3647,7 +3668,7 @@ local function main()
 					elseif stratId == "SkillSpamCC" then
 						if c.fx.DoubleStrike then sc += 14500 end
 						if f.mana then sc += 12500 end
-						if idName == "AzureSpiritBow" or idName == "FrierenRubyStaff" then sc += 12000 end
+						if f.skillEcho then sc += 12000 end
 						if teamHas.sunderCount == 0 and f.sunder then sc += 11500 end
 						if c.ps == "AttackSpeed" or c.ps == "CritChance" then sc += c.pv * 60 end
 					else
@@ -3676,7 +3697,7 @@ local function main()
 					if stratId == "SustainCounter" then
 						if needAntiHeal and not teamHas.antiHeal50 and f.antiHeal50 and entry.isHealer then
 							sc += 17000
-						elseif (isUnderleveled or entry.isFrontline) and (idName == "HornedVoidCrown" or idName == "BerserkerHelmet" or idName == "CinderRescueHelmet") then
+						elseif (isUnderleveled or entry.isFrontline) and f.antiOneShot then
 							sc += 15000
 						elseif needAntiCC and f.antiCC then
 							sc += 13500
@@ -3684,7 +3705,7 @@ local function main()
 							sc += 11500
 						end
 					elseif stratId == "SkillSpamCC" then
-						if entry.isHealer and idName == "LeoriosRoundGlasses" then
+						if entry.isHealer and f.healBoost then
 							sc += 16000
 						elseif f.mana and f.teamAura then
 							sc += 14500
@@ -3695,8 +3716,8 @@ local function main()
 						end
 						if c.ps == "ManaGain" then sc += c.pv * 80 end
 					else
-						-- AutoMeta / BossMelt / CritStack: Stack StarPlatinumCap (5x = +60% ASPD/Dmg), 1x GrinningSkullMask for Chainsaw Man
-						if mode == "Boss_ChainsawMan" and not teamHas.antiHeal50 and f.antiHeal50 and entry.isHealer then
+						-- AutoMeta / BossMelt / CritStack: Stack StarPlatinumCap (5x = +60% ASPD/Dmg), 1x AntiHeal50 for healing bosses
+						if needAntiHeal and mode ~= "Raid_Push" and mode ~= "Raid_Party4" and mode ~= "Boss_DIO" and not teamHas.antiHeal50 and f.antiHeal50 and entry.isHealer then
 							sc += 17000
 						elseif f.speedAura and f.teamAura then
 							sc += 14500
@@ -3711,16 +3732,16 @@ local function main()
 					if needNoDeath and not teamHas.soulGem and f.soulGem and (entry.isHealer or #targetEntries == 1) then
 						sc += 17500
 					elseif stratId == "SustainCounter" then
-						if idName == "WraithKnightArmor" or idName == "StarfallArcherUniform" or idName == "AmestrisOfficerUniform" or idName == "Psyger0WhiteArmor" then
+						if f.parry or f.shield then
 							sc += 14500
-						elseif f.shield then
-							sc += 12000
+						elseif f.teamAura then
+							sc += 13000
 						elseif f.ramp and f.dodge then
 							sc += 9500
 						end
 						if c.ps == "HealthPct" or c.ps == "Armor" or c.ps == "Dodge" then sc += c.pv * 65 end
 					elseif stratId == "SkillSpamCC" then
-						if idName == "StarfallArcherUniform" or idName == "FrierenWhiteCoat" or idName == "AmestrisOfficerUniform" then
+						if f.manaVeil or f.shield then
 							sc += 13500
 						elseif f.ramp and f.dodge then
 							sc += 11000
