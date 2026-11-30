@@ -26,8 +26,39 @@ local function main()
 	-- =================================================================
 	-- 1. CORE
 	-- =================================================================
-	local Core = { Flags = {}, Busy = false, _conns = {}, _loops = {}, _alive = true }
+	local Core = {
+		Flags = {},
+		Busy = false,
+		_conns = {},
+		_loops = {},
+		_alive = true,
+		_transitionUntil = 0,
+		_syncQueuedAt = 0,
+		_hooked = setmetatable({}, { __mode = "k" }),
+	}
 	ENV.__KUYKUY_ANIMEFIGHT = Core
+
+	function Core:MarkTransition(sec: number?)
+		local untilAt = os.clock() + (sec or 2.0)
+		if untilAt > (self._transitionUntil or 0) then
+			self._transitionUntil = untilAt
+		end
+	end
+
+	function Core:PruneConns()
+		local conns = self._conns
+		local writeIdx = 1
+		for i = 1, #conns do
+			local c = conns[i]
+			if c and c.Connected then
+				conns[writeIdx] = c
+				writeIdx += 1
+			end
+		end
+		for i = writeIdx, #conns do
+			conns[i] = nil
+		end
+	end
 
 	function Core:Connect(signal, fn)
 		local c = signal:Connect(fn)
@@ -491,6 +522,7 @@ local function main()
 		end
 
 		if #worlds == 0 then
+			if #Helpers.StoryWorlds > 0 then return false end
 			for wi = 1, 7 do
 				local id = "World_" .. tostring(wi)
 				local acts = {}
@@ -1565,6 +1597,13 @@ local function main()
 							end
 						end
 					end
+				end
+			end
+		elseif #Helpers.TierList > 1 then
+			for _, prev in ipairs(Helpers.TierList) do
+				if type(prev) == "string" and not seen[prev] then
+					seen[prev] = true
+					table.insert(list, prev)
 				end
 			end
 		end
@@ -5191,15 +5230,22 @@ local function main()
 		end
 		Core:Connect(LocalPlayer:GetAttributeChangedSignal("InBattle"), function()
 			if LocalPlayer:GetAttribute("InBattle") == true then
+				Core:MarkTransition(1.0)
 				Loops.raidBattleStartedAt = os.clock()
 				Loops.raidTargetWaveAt = 0
 				Loops.raidWaveArmed = false
 				Loops.raidQuitTriggered = false
 			else
+				Core:MarkTransition(2.0)
 				Loops.raidBattleStartedAt = 0
 				Loops.raidTargetWaveAt = 0
 				Loops.raidWaveArmed = false
 				Loops.raidQuitTriggered = false
+				task.delay(1.2, function()
+					if not Core._alive then return end
+					Core:PruneConns()
+					pcall(collectgarbage, "step", 200)
+				end)
 			end
 		end)
 		Core:Connect(LocalPlayer:GetAttributeChangedSignal("BattleFloor"), function()
@@ -5230,10 +5276,8 @@ local function main()
 			if ch.Name == "ShopChanged" then bindShopChanged(ch) end
 			local lower = ch.Name:lower()
 			if lower:find("pvp", 1, true) or lower:find("raid", 1, true) or lower:find("boss", 1, true) or lower:find("shop", 1, true) then
-				Helpers.RefreshRaids()
-				Helpers.RefreshBoss()
-				Helpers.RefreshPvp()
-				if Helpers.RefreshShop() and Core._rebuildShopUI then pcall(Core._rebuildShopUI) end
+				Core._pendingSyncReason = Core._pendingSyncReason or ""
+				Core._syncQueuedAt = os.clock()
 			end
 		end)
 		local notify = ev:WaitForChild("Notify", 10)
@@ -5282,46 +5326,86 @@ local function main()
 		}
 	end
 
-	local function saveProp(inst: Instance, prop: string)
+	local function saveProp(inst: Instance, prop: string, curVal: any)
 		local bucket = FpsBoost.savedProps[inst]
 		if not bucket then
 			bucket = {}
 			FpsBoost.savedProps[inst] = bucket
 		end
 		if bucket[prop] == nil then
-			local ok, val = pcall(function() return (inst :: any)[prop] end)
-			if ok then bucket[prop] = val end
+			if curVal ~= nil then
+				bucket[prop] = curVal
+			else
+				local ok, val = pcall(function() return (inst :: any)[prop] end)
+				if ok then bucket[prop] = val end
+			end
 		end
+	end
+
+	local function isOptimizableVisual(inst: Instance): boolean
+		return inst:IsA("BasePart")
+			or inst:IsA("ParticleEmitter")
+			or inst:IsA("Trail")
+			or inst:IsA("Beam")
+			or inst:IsA("Fire")
+			or inst:IsA("Smoke")
+			or inst:IsA("Sparkles")
+			or inst:IsA("Light")
+			or inst:IsA("Explosion")
+			or inst:IsA("Decal")
+			or inst:IsA("Texture")
+			or inst:IsA("PostEffect")
+			or inst:IsA("Clouds")
+			or inst:IsA("Atmosphere")
 	end
 
 	function FpsBoost.OptimizeInstance(inst: Instance)
 		if not FpsBoost.active or not inst or not inst.Parent then return end
 		if inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam")
 			or inst:IsA("Fire") or inst:IsA("Smoke") or inst:IsA("Sparkles")
-			or inst:IsA("PointLight") or inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
-			saveProp(inst, "Enabled")
-			pcall(function() (inst :: any).Enabled = false end)
+			or inst:IsA("Light") then
+			local cur = (inst :: any).Enabled
+			if cur then
+				saveProp(inst, "Enabled", cur)
+				pcall(function() (inst :: any).Enabled = false end)
+			end
 		elseif inst:IsA("Explosion") then
-			saveProp(inst, "Visible")
-			pcall(function() (inst :: any).Visible = false end)
+			if inst.Visible then
+				saveProp(inst, "Visible", true)
+				pcall(function() inst.Visible = false end)
+			end
 		elseif inst:IsA("Decal") or inst:IsA("Texture") then
-			saveProp(inst, "Transparency")
-			pcall(function() (inst :: any).Transparency = 1 end)
+			local cur = (inst :: any).Transparency
+			if cur < 1 then
+				saveProp(inst, "Transparency", cur)
+				pcall(function() (inst :: any).Transparency = 1 end)
+			end
 		elseif inst:IsA("BasePart") then
-			saveProp(inst, "Material")
-			saveProp(inst, "CastShadow")
-			saveProp(inst, "Reflectance")
-			pcall(function()
-				inst.Material = Enum.Material.SmoothPlastic
-				inst.CastShadow = false
-				inst.Reflectance = 0
-			end)
+			if FpsBoost.render3DOff then return end
+			local mat = inst.Material
+			local sh = inst.CastShadow
+			local ref = inst.Reflectance
+			if mat ~= Enum.Material.SmoothPlastic or sh or ref ~= 0 then
+				if mat ~= Enum.Material.SmoothPlastic then saveProp(inst, "Material", mat) end
+				if sh then saveProp(inst, "CastShadow", sh) end
+				if ref ~= 0 then saveProp(inst, "Reflectance", ref) end
+				pcall(function()
+					inst.Material = Enum.Material.SmoothPlastic
+					inst.CastShadow = false
+					inst.Reflectance = 0
+				end)
+			end
 		elseif inst:IsA("PostEffect") or inst:IsA("Clouds") then
-			saveProp(inst, "Enabled")
-			pcall(function() (inst :: any).Enabled = false end)
+			local cur = (inst :: any).Enabled
+			if cur then
+				saveProp(inst, "Enabled", cur)
+				pcall(function() (inst :: any).Enabled = false end)
+			end
 		elseif inst:IsA("Atmosphere") then
-			saveProp(inst, "Density")
-			pcall(function() (inst :: any).Density = 0 end)
+			if inst.Density ~= 0 then
+				saveProp(inst, "Density", inst.Density)
+				pcall(function() inst.Density = 0 end)
+			end
 		end
 	end
 
@@ -5670,7 +5754,7 @@ local function main()
 			for i, inst in ipairs(all) do
 				if not (Core._alive and FpsBoost.active) then break end
 				FpsBoost.OptimizeInstance(inst)
-				if i % 150 == 0 then task.wait() end
+				if i % 80 == 0 then task.wait() end
 			end
 			FpsBoost._scanThread = nil
 		end)
@@ -5678,8 +5762,10 @@ local function main()
 		if FpsBoost._descConn then pcall(function() FpsBoost._descConn:Disconnect() end) end
 		FpsBoost._descConn = Workspace.DescendantAdded:Connect(function(desc)
 			if not FpsBoost.active then return end
+			if FpsBoost.render3DOff and desc:IsA("BasePart") then return end
+			if not isOptimizableVisual(desc) then return end
 			local q = FpsBoost._pendingOpt
-			if #q < 400 then
+			if #q < 250 then
 				q[#q + 1] = desc
 			end
 		end)
@@ -5687,20 +5773,24 @@ local function main()
 		if FpsBoost._optThread then pcall(task.cancel, FpsBoost._optThread) end
 		FpsBoost._optThread = task.spawn(function()
 			while Core._alive and FpsBoost.active do
-				local q = FpsBoost._pendingOpt
-				local n = #q
-				if n > 0 then
-					local batch = math.min(n, 60)
-					for i = 1, batch do
-						local inst = q[n]
-						q[n] = nil
-						n -= 1
-						if inst and inst.Parent then
-							FpsBoost.OptimizeInstance(inst)
+				if os.clock() < (Core._transitionUntil or 0) then
+					task.wait(0.35)
+				else
+					local q = FpsBoost._pendingOpt
+					local n = #q
+					if n > 0 then
+						local batch = math.min(n, 25)
+						for i = 1, batch do
+							local inst = q[n]
+							q[n] = nil
+							n -= 1
+							if inst and inst.Parent then
+								FpsBoost.OptimizeInstance(inst)
+							end
 						end
 					end
+					task.wait(0.2)
 				end
-				task.wait(0.15)
 			end
 			FpsBoost._optThread = nil
 		end)
@@ -6847,6 +6937,9 @@ local function main()
 	-- real-time: map / config / assets auto-update watchers
 	local function syncMapData(reason: string?)
 		if not Core._alive then return end
+		if LocalPlayer:GetAttribute("InBattle") == true or os.clock() < (Core._transitionUntil or 0) then
+			return
+		end
 		if Helpers.RefreshTiers() and UI.RebuildTiers then
 			pcall(UI.RebuildTiers)
 			logAction("MAP", reason or "อัปเดตรายการระดับกล่องตามแมพ", true)
@@ -6855,6 +6948,8 @@ local function main()
 			pcall(UI.RebuildChestRarities)
 			logAction("MAP", reason or "อัปเดตรายการระดับกล่อง (Rarity) ตามแมพ", true)
 		end
+		task.wait()
+		if not Core._alive then return end
 		if Helpers.RefreshStory() then
 			if UI.RebuildStoryWorlds then pcall(UI.RebuildStoryWorlds) end
 			if UI.RebuildStoryActs then pcall(UI.RebuildStoryActs) end
@@ -6868,6 +6963,8 @@ local function main()
 			pcall(UI.RebuildDungeons)
 			logAction("MAP", reason or "อัปเดตรายชื่อดันเจียนตามแมพ", true)
 		end
+		task.wait()
+		if not Core._alive then return end
 		if Helpers.RefreshRaids() then
 			if UI.RebuildRaidDiffs then pcall(UI.RebuildRaidDiffs) end
 			if UI.RebuildRaidShop then pcall(UI.RebuildRaidShop) end
@@ -6883,6 +6980,8 @@ local function main()
 			if UI.RebuildSellUnitRarities then pcall(UI.RebuildSellUnitRarities) end
 			logAction("MAP", reason or string.format("อัปเดตระดับยูนิต (%d ระดับ) / Ascend (%d สาย)", #Helpers.RarityOrder, #Helpers.AscensionPaths), true)
 		end
+		task.wait()
+		if not Core._alive then return end
 		if Helpers.RefreshPvp() then
 			logAction("MAP", reason or "อัปเดตข้อมูล PvP ตามแมพ", true)
 		end
@@ -6899,15 +6998,19 @@ local function main()
 	local function queueMapSync(reason: string?)
 		if Core._alive then
 			Core._pendingSyncReason = reason or Core._pendingSyncReason or ""
+			Core._syncQueuedAt = os.clock()
 		end
 	end
 
 	local function hookPlotsFolder()
 		local function hookPlot(p)
+			if not p or Core._hooked[p] then return end
+			Core._hooked[p] = true
 			local ac = p:WaitForChild("ActiveChests", 10)
-			if not (ac and Core._alive) then return end
+			if not (ac and Core._alive) or Core._hooked[ac] then return end
+			Core._hooked[ac] = true
 			Core:Connect(ac.ChildAdded, function(c)
-				if not Core._alive then return end
+				if not Core._alive or os.clock() < (Core._transitionUntil or 0) then return end
 				if c:IsA("Model") then
 					local t = Helpers.ChestTier(c)
 					if not table.find(Helpers.TierList, t) then
@@ -6921,10 +7024,15 @@ local function main()
 			end)
 		end
 		local function bindPlots(plots)
+			if not plots or Core._hooked[plots] then return end
+			Core._hooked[plots] = true
 			for _, p in ipairs(plots:GetChildren()) do task.spawn(hookPlot, p) end
 			Core:Connect(plots.ChildAdded, function(p) task.spawn(hookPlot, p) end)
 		end
 		local function bindLobby(lobby)
+			if not lobby or Core._hooked[lobby] then return end
+			Core._hooked[lobby] = true
+			Core:MarkTransition(1.5)
 			local plots = lobby:FindFirstChild("Plots")
 			if plots then bindPlots(plots) end
 			Core:Connect(lobby.ChildAdded, function(ch)
@@ -6969,9 +7077,11 @@ local function main()
 			Core:Connect(units.ChildRemoved, onUnitChange)
 		end
 		local function bindStoryMode(sm)
-			if not (sm and Core._alive) then return end
+			if not (sm and Core._alive) or Core._hooked[sm] then return end
+			Core._hooked[sm] = true
+			Core:MarkTransition(1.5)
 			local function onStoryChange(ch)
-				Helpers.InvalidateModules()
+				if os.clock() < (Core._transitionUntil or 0) then return end
 				queueMapSync("ตรวจพบอัปเดตโลกเนื้อเรื่อง: " .. ch.Name)
 			end
 			Core:Connect(sm.ChildAdded, onStoryChange)
@@ -7026,23 +7136,27 @@ local function main()
 					pcall(function() reqInv:FireServer() end)
 				end
 			end
-			local syncReason = Core._pendingSyncReason
-			Core._pendingSyncReason = nil
-			if Core._pendingShopRebuild then
-				Core._pendingShopRebuild = false
-				if Helpers.RefreshShop() and Core._rebuildShopUI then
-					pcall(Core._rebuildShopUI)
+			local inTransition = (LocalPlayer:GetAttribute("InBattle") == true) or (nowTick < (Core._transitionUntil or 0))
+			if not inTransition then
+				if Core._pendingShopRebuild then
+					Core._pendingShopRebuild = false
+					if Helpers.RefreshShop() and Core._rebuildShopUI then
+						pcall(Core._rebuildShopUI)
+					end
 				end
-			end
-			if Core._pendingTeamRebuild then
-				Core._pendingTeamRebuild = false
-				if Helpers.RefreshTeamLockOptions() and UI.RebuildLockedUnits then
-					pcall(UI.RebuildLockedUnits)
+				if Core._pendingTeamRebuild then
+					Core._pendingTeamRebuild = false
+					if Helpers.RefreshTeamLockOptions() and UI.RebuildLockedUnits then
+						pcall(UI.RebuildLockedUnits)
+					end
 				end
-			end
-			if syncReason ~= nil or (nowTick - lastMapSyncAt >= 30) then
-				lastMapSyncAt = nowTick
-				syncMapData((syncReason and syncReason ~= "") and syncReason or nil)
+				local syncReason = Core._pendingSyncReason
+				local syncReady = (syncReason ~= nil) and (nowTick - (Core._syncQueuedAt or 0) >= 1.5)
+				if syncReady or (nowTick - lastMapSyncAt >= 120) then
+					Core._pendingSyncReason = nil
+					lastMapSyncAt = nowTick
+					syncMapData((syncReason and syncReason ~= "") and syncReason or nil)
+				end
 			end
 			local plot = Helpers.GetPlot()
 			pcall(function()
