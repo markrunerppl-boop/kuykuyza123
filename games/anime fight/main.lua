@@ -3263,13 +3263,25 @@ local function main()
 			return
 		end
 
-		-- Refresh live inventory
+		-- Refresh live inventory reliably via InventoryChanged (2.5s timeout)
 		local req = Net.Remote("RequestInventory")
-		if req then
+		local chg = Net.Remote("InventoryChanged")
+		local liveInv = nil
+		if req and chg and chg:IsA("RemoteEvent") then
+			local conn = chg.OnClientEvent:Connect(function(data)
+				if type(data) == "table" then liveInv = data end
+			end)
+			pcall(function() req:FireServer() end)
+			local t0 = os.clock()
+			while liveInv == nil and os.clock() - t0 < 2.5 and Core._alive do
+				task.wait(0.05)
+			end
+			pcall(function() conn:Disconnect() end)
+		elseif req then
 			pcall(function() req:FireServer() end)
 			task.wait(0.6)
 		end
-		local inv = Helpers.Inventory
+		local inv = liveInv or Helpers.Inventory
 		if type(inv) ~= "table" or type(inv.units) ~= "table" or type(inv.items) ~= "table" then
 			logAction("SMART", "ไม่พบข้อมูลคลังผู้เล่น กรุณาลองใหม่อีกครั้ง", false)
 			return
@@ -3314,9 +3326,13 @@ local function main()
 			})
 			local basePwr = (okP and type(pwr) == "number") and pwr or 0
 			local ab = type(unitAb.Get) == "function" and unitAb.Get(u.name) or nil
-			local arch = (type(unitAb.Arch) == "function" and select(2, pcall(unitAb.Arch, u.name))) or (type(ab) == "table" and ab.Arch) or "Bruiser"
+			local okA, resA = false, nil
+			if type(unitAb.Arch) == "function" then okA, resA = pcall(unitAb.Arch, u.name) end
+			local arch = (okA and resA ~= nil and resA) or (type(ab) == "table" and ab.Arch) or "Bruiser"
 			local cast = type(ab) == "table" and tostring(ab.Cast or "") or ""
-			local desc = (type(unitAb.Describe) == "function" and select(2, pcall(unitAb.Describe, u.name))) or ""
+			local okD, resD = false, nil
+			if type(unitAb.Describe) == "function" then okD, resD = pcall(unitAb.Describe, u.name) end
+			local desc = (okD and type(resD) == "string") and resD or ""
 			local descL = string.lower(tostring(desc))
 			local hitsAll = (type(ab) == "table" and (ab.HitsAll == true or cast == "HitAll")) or descL:find("all enemies", 1, true) ~= nil
 			local isHealer = (arch == "Support") or (cast == "SlugHeal" or cast == "HealAll") or (type(ab) == "table" and ab.Role == "Healer") or descL:find("heals all", 1, true) ~= nil
@@ -3428,8 +3444,10 @@ local function main()
 					if okM and type(ms) == "table" then
 						mainScore = (tonumber(ms.Damage) or 0) + ((tonumber(ms.Health) or 0) / 6)
 					else
-						local mult = (type(itemCfg.RarityMultiplier) == "function" and select(2, pcall(itemCfg.RarityMultiplier, def.Rarity))) or 1
-						mainScore = pwr * (tonumber(mult) or 1)
+						local okRm, resRm = false, nil
+						if type(itemCfg.RarityMultiplier) == "function" then okRm, resRm = pcall(itemCfg.RarityMultiplier, def.Rarity) end
+						local mult = (okRm and tonumber(resRm)) or 1
+						mainScore = pwr * mult
 					end
 
 					local flags = {
@@ -3476,14 +3494,24 @@ local function main()
 			end
 		end
 
-		-- Weakness Audit (Button 2: Analyze why current loadout isn't good enough & adjust weights)
+		-- Weakness Audit (Button 2: Always audit currently equipped inv.team)
 		local boosts = stState.boosts
 		if isReanalyze then
 			local reasons = {}
 			local curSoulGem, curAntiHeal, curAntiHeal50, curRevive, curAntiCC, curAuraHat = 0, 0, 0, 0, 0, 0
 			local emptySlots = 0
-			for _, e in ipairs(targetEntries) do
-				local eq = type(e.u.equip) == "table" and e.u.equip or {}
+			local auditUnits = {}
+			for _, t in pairs(inv.team or {}) do
+				local uid = type(t) == "table" and t.id or t
+				if uid and unitById[uid] then
+					table.insert(auditUnits, unitById[uid])
+				end
+			end
+			if #auditUnits == 0 then
+				for _, e in ipairs(targetEntries) do table.insert(auditUnits, e.u) end
+			end
+			for _, au in ipairs(auditUnits) do
+				local eq = type(au.equip) == "table" and au.equip or {}
 				for _, sl in ipairs({ "Weapon", "Hat", "Clothing" }) do
 					local iid = eq[sl]
 					local c = iid and itemById[iid] or nil
@@ -3682,19 +3710,37 @@ local function main()
 		end
 		stState.lastSignature = newSig
 
-		-- Equip team slots if TeamAndGear, then equip items (clear conflicts first)
-		local toClear = {}
-		for _, t in pairs(inv.team or {}) do
-			local uid = type(t) == "table" and t.id or t
-			if uid then toClear[uid] = true end
+		-- Diff-Based Equip: build current item->owner map across all units to unequip only conflicts
+		local itemOwner = {}
+		for _, u in pairs(inv.units) do
+			if type(u) == "table" and u.id and type(u.equip) == "table" then
+				for _, sl in ipairs({ "Weapon", "Hat", "Clothing" }) do
+					local iid = u.equip[sl]
+					if iid then itemOwner[iid] = { uid = u.id, slot = sl } end
+				end
+			end
 		end
+
+		local unequipCount, equipCount = 0, 0
 		for i = 1, #targetEntries do
-			if plan[i] then toClear[plan[i].entry.u.id] = true end
-		end
-		for uid in pairs(toClear) do
-			for _, sl in ipairs({ "Weapon", "Hat", "Clothing" }) do
-				Net.Invoke(equipRem, uid, sl, nil)
-				task.wait(0.03)
+			local p = plan[i]
+			if p then
+				local uid = p.entry.u.id
+				for _, sl in ipairs({ "Weapon", "Hat", "Clothing" }) do
+					local wantId = p[sl]
+					if wantId then
+						local curOwn = itemOwner[wantId]
+						if curOwn and (curOwn.uid ~= uid or curOwn.slot ~= sl) then
+							Net.Invoke(equipRem, curOwn.uid, curOwn.slot, nil)
+							itemOwner[wantId] = nil
+							if unitById[curOwn.uid] and type(unitById[curOwn.uid].equip) == "table" then
+								unitById[curOwn.uid].equip[curOwn.slot] = nil
+							end
+							unequipCount += 1
+							task.wait(0.03)
+						end
+					end
+				end
 			end
 		end
 
@@ -3707,15 +3753,21 @@ local function main()
 					Net.Invoke(setSlotRem, i, uid)
 					task.wait(0.05)
 				end
-				if p.Weapon then Net.Invoke(equipRem, uid, "Weapon", p.Weapon); task.wait(0.04) end
-				if p.Hat then Net.Invoke(equipRem, uid, "Hat", p.Hat); task.wait(0.04) end
-				if p.Clothing then Net.Invoke(equipRem, uid, "Clothing", p.Clothing); task.wait(0.04) end
+				local curEq = type(p.entry.u.equip) == "table" and p.entry.u.equip or {}
+				for _, sl in ipairs({ "Weapon", "Hat", "Clothing" }) do
+					local wantId = p[sl]
+					if wantId and curEq[sl] ~= wantId then
+						Net.Invoke(equipRem, uid, sl, wantId)
+						equipCount += 1
+						task.wait(0.04)
+					end
+				end
 				table.insert(summary, p.entry.u.name .. "(" .. p.entry.arch .. ")")
 			end
 		end
 
 		local tag = isReanalyze and ("จัดใหม่รอบ #" .. stState.attempt) or "ใส่ของอัตโนมัติ"
-		logAction("SMART", tag .. " [" .. mode .. "] สำเร็จ: " .. table.concat(summary, ", "), true)
+		logAction("SMART", tag .. " [" .. mode .. "] สำเร็จ (เปลี่ยน " .. equipCount .. " ชิ้น): " .. table.concat(summary, ", "), true)
 	end
 
 	function Loops.AutoTravelBossTick()
@@ -6390,7 +6442,7 @@ local function main()
 		task.spawn(Helpers.DumpRaidLiveToFile)
 	end)
 	UI.Section("⚙️ Smart Gear Optimizer (Real-Time ตามตัว & ด่าน)")
-	UI.OptionSelect("SmartGearMode", "Raid_Push", Helpers.GetSmartGearModes, "โหมด/ด่านเป้าหมาย: ", "RebuildSmartGearMode")
+	UI.SingleDropdown("โหมด/ด่านเป้าหมาย: ", "SmartGearMode", "Raid_Push", Helpers.GetSmartGearModes, "โหมดจัดของ: ", "RebuildSmartGearMode")
 	UI.OptionSelect("SmartGearScope", "EquipTeamOnly", Helpers.GetSmartGearScopes, "ขอบเขตการจัด: ", "RebuildSmartGearScope")
 	UI.Button("⚡ กดปุ่มเดียวใส่ของให้เหมาะกับทีม & ด่าน", function()
 		task.spawn(function() Helpers.ApplySmartGear(false) end)
