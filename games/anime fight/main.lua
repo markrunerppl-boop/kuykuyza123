@@ -3437,6 +3437,7 @@ local function main()
 			local desc = (okD and type(resD) == "string") and resD or ""
 			local descL = string.lower(tostring(desc))
 			local hitsAll = (type(ab) == "table" and (ab.HitsAll == true or cast == "HitAll")) or descL:find("all enemies", 1, true) ~= nil
+			local hasExecute = descL:find("execute", 1, true) ~= nil or descL:find("below 10% hp", 1, true) ~= nil
 			local isHealer = (arch == "Support") or (cast == "SlugHeal" or cast == "HealAll") or (type(ab) == "table" and ab.Role == "Healer") or descL:find("heals all", 1, true) ~= nil
 			local isFrontline = (arch == "Tank" or arch == "Bruiser")
 			local usesMana = (type(ab) == "table" and ab.Mana ~= nil) or arch == "Caster" or descL:find("mana", 1, true) ~= nil
@@ -3451,6 +3452,7 @@ local function main()
 				isFrontline = isFrontline,
 				usesMana = usesMana,
 				hasBurnOrPoison = hasBurnOrPoison,
+				hasExecute = hasExecute,
 			}
 		end
 
@@ -3484,9 +3486,11 @@ local function main()
 					local sc = p.basePwr
 					if isStoryFast then
 						if p.hitsAll then sc *= 2.2 end
+						if p.hasExecute then sc *= 1.35 end
 						if p.isFrontline then sc *= 0.65 end
 					elseif mode == "Boss_DarkWing" or isRaidMode then
 						if p.hitsAll then sc *= 1.75 end
+						if p.hasExecute then sc *= 1.35 end
 						if mode == "Raid_Party4" and p.isHealer then sc *= 2.0 end
 					elseif isBossMode then
 						if p.arch == "Bruiser" or p.arch == "Assassin" then sc *= 1.35 end
@@ -3716,7 +3720,7 @@ local function main()
 
 		local function buildPlanForStrategy(stratId, penalizeCurSet)
 			local usedItem = {}
-			local teamHas = { soulGem = false, antiHeal50 = false, roseprism = false, sunderCount = 0 }
+			local teamHas = { soulGem = false, antiHeal50 = false, roseprism = false, sunderCount = 0, ponzuHat = false, psygerArmor = false, leorioCount = 0 }
 
 			local function scoreCandidate(c, entry)
 				local sc = c.mainScore * 1.15
@@ -3812,6 +3816,13 @@ local function main()
 						elseif f.bossDmg then sc += 12000 end
 						if c.ps == "AttackSpeed" then sc += c.pv * 140
 						elseif c.ps == "DamagePct" or c.ps == "CritChance" then sc += c.pv * 45 end
+					elseif stratId == "Wave30Push" then
+						if teamHas.sunderCount == 0 and f.sunder and f.crit then sc += 15500
+						elseif f.killStack then sc += 14800
+						elseif f.sunder and f.crit then sc += 14000
+						elseif f.bossDmg then sc += 13500
+						elseif c.fx.DoubleStrike then sc += 11000 end
+						if c.ps == "AttackSpeed" or c.ps == "DamagePct" or c.ps == "CritChance" then sc += c.pv * 60 end
 					elseif stratId == "SkillSpamCC" then
 						if c.fx.DoubleStrike then sc += 14500 end
 						if f.mana then sc += 12500 end
@@ -3906,7 +3917,11 @@ local function main()
 						end
 						if c.ps == "ManaGain" then sc += c.pv * 80 end
 					else
-						if needAntiHeal and mode ~= "Raid_Push" and mode ~= "Raid_Party4" and mode ~= "Boss_DIO" and not teamHas.antiHeal50 and f.antiHeal50 and entry.isHealer then
+						if stratId == "Wave30Push" and not teamHas.ponzuHat and f.manaGain and f.teamAura then
+							sc += 16500
+						elseif stratId == "Wave30Push" and teamHas.leorioCount < 2 and f.healBoost then
+							sc += 15500
+						elseif needAntiHeal and mode ~= "Raid_Push" and mode ~= "Raid_Party4" and mode ~= "Boss_DIO" and not teamHas.antiHeal50 and f.antiHeal50 and entry.isHealer then
 							sc += 17000
 						elseif f.speedAura and f.teamAura then
 							sc += 14500
@@ -3981,7 +3996,9 @@ local function main()
 							sc += 11000
 						end
 					else
-						if f.ramp and f.dodge then
+						if stratId == "Wave30Push" and not teamHas.psygerArmor and f.dmgReduce and f.regen and (c.def and c.def.Id == "Psyger0WhiteArmor" or f.teamAura) then
+							sc += 16500
+						elseif f.ramp and f.dodge then
 							sc += 14000
 						elseif f.shield then
 							sc += 9500
@@ -4011,6 +4028,9 @@ local function main()
 					if best.flags.antiHeal50 then teamHas.antiHeal50 = true end
 					if best.flags.arrowOfHope then teamHas.roseprism = true end
 					if best.flags.sunder then teamHas.sunderCount += 1 end
+					if best.flags.manaGain and best.flags.teamAura then teamHas.ponzuHat = true end
+					if best.flags.healBoost then teamHas.leorioCount += 1 end
+					if best.def and best.def.Id == "Psyger0WhiteArmor" then teamHas.psygerArmor = true end
 				end
 				return best
 			end
