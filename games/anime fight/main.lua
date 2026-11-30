@@ -3258,10 +3258,19 @@ local function main()
 	end
 
 	function Helpers.ApplySmartGear(isReanalyze)
+		local function setStatus(msg, ok)
+			logAction("SMART", msg, ok)
+			if Core._setSmartGearStatus then
+				pcall(Core._setSmartGearStatus, msg, ok)
+			end
+		end
+
 		if LocalPlayer:GetAttribute("InBattle") == true then
-			logAction("SMART", "ไม่สามารถเปลี่ยนของระหว่างสู้ได้ กรุณารอจบรอบก่อน", false)
+			setStatus("⚠️ กำลังอยู่ในฉากต่อสู้ — กรุณากลับล็อบบี้หรือรอจบรอบก่อนกดเปลี่ยนของ", false)
 			return
 		end
+
+		setStatus(isReanalyze and "🔍 กำลังวิเคราะห์ชุดเดิมและจัดชุดใหม่..." or "⚡ กำลังคำนวณและใส่ของให้ทีม...", true)
 
 		-- Refresh live inventory reliably via InventoryChanged (2.5s timeout)
 		local req = Net.Remote("RequestInventory")
@@ -3283,7 +3292,7 @@ local function main()
 		end
 		local inv = liveInv or Helpers.Inventory
 		if type(inv) ~= "table" or type(inv.units) ~= "table" or type(inv.items) ~= "table" then
-			logAction("SMART", "ไม่พบข้อมูลคลังผู้เล่น กรุณาลองใหม่อีกครั้ง", false)
+			setStatus("ไม่พบข้อมูลคลังผู้เล่น กรุณาลองใหม่อีกครั้ง", false)
 			return
 		end
 
@@ -3294,19 +3303,25 @@ local function main()
 		local setSlotRem = Net.Remote("SetTeamSlot")
 		local equipRem = Net.Remote("EquipItem")
 		if not (dungeonCfg and unitAb and itemCfg and equipRem) then
-			logAction("SMART", "โหลดโมดูลเกมหรือ Remote EquipItem ไม่ครบ", false)
+			setStatus("โหลดโมดูลเกมหรือ Remote EquipItem ไม่ครบ", false)
 			return
 		end
 
 		local mode = tostring(Core.Flags.SmartGearMode or "Raid_Push")
 		local scope = tostring(Core.Flags.SmartGearScope or "EquipTeamOnly")
 		local stState = Helpers._smartGearState
-		if stState.lastMode ~= mode or not isReanalyze then
+		if not isReanalyze then
 			stState.attempt = 0
 			stState.lastMode = mode
 			stState.boosts = {}
 		else
-			stState.attempt += 1
+			if stState.lastMode ~= mode then
+				stState.attempt = 1
+				stState.lastMode = mode
+				stState.boosts = {}
+			else
+				stState.attempt = (stState.attempt or 0) + 1
+			end
 		end
 
 		local isBossMode = mode:sub(1, 5) == "Boss_"
@@ -3494,22 +3509,38 @@ local function main()
 			end
 		end
 
-		-- Weakness Audit (Button 2: Always audit currently equipped inv.team)
-		local boosts = stState.boosts
-		if isReanalyze then
-			local reasons = {}
-			local curSoulGem, curAntiHeal, curAntiHeal50, curRevive, curAntiCC, curAuraHat = 0, 0, 0, 0, 0, 0
-			local emptySlots = 0
-			local auditUnits = {}
-			for _, t in pairs(inv.team or {}) do
-				local uid = type(t) == "table" and t.id or t
-				if uid and unitById[uid] then
-					table.insert(auditUnits, unitById[uid])
+		-- Compute current equipped signature from live inv.team for strict change detection
+		local curSigParts = {}
+		local curTeamDefCounts = {}
+		local auditUnits = {}
+		for _, t in pairs(inv.team or {}) do
+			local uid = type(t) == "table" and t.id or t
+			if uid and unitById[uid] then
+				table.insert(auditUnits, unitById[uid])
+			end
+		end
+		if #auditUnits == 0 then
+			for _, e in ipairs(targetEntries) do table.insert(auditUnits, e.u) end
+		end
+		for _, au in ipairs(auditUnits) do
+			local eq = type(au.equip) == "table" and au.equip or {}
+			table.insert(curSigParts, au.id .. ":" .. tostring(eq.Weapon) .. "," .. tostring(eq.Hat) .. "," .. tostring(eq.Clothing))
+			for _, sl in ipairs({ "Weapon", "Hat", "Clothing" }) do
+				local iid = eq[sl]
+				local c = iid and itemById[iid] or nil
+				if c and c.def and c.def.Id then
+					curTeamDefCounts[c.def.Id] = (curTeamDefCounts[c.def.Id] or 0) + 1
 				end
 			end
-			if #auditUnits == 0 then
-				for _, e in ipairs(targetEntries) do table.insert(auditUnits, e.u) end
-			end
+		end
+		table.sort(curSigParts)
+		local curTeamSig = table.concat(curSigParts, "|")
+
+		-- Weakness Audit (Button 2: Always audit currently equipped inv.team)
+		local auditReasons = {}
+		if isReanalyze then
+			local curSoulGem, curAntiHeal, curAntiHeal50, curRevive, curAntiCC, curAuraHat, curSunder, curBossDmg, curShield = 0, 0, 0, 0, 0, 0, 0, 0, 0
+			local emptySlots = 0
 			for _, au in ipairs(auditUnits) do
 				local eq = type(au.equip) == "table" and au.equip or {}
 				for _, sl in ipairs({ "Weapon", "Hat", "Clothing" }) do
@@ -3523,155 +3554,22 @@ local function main()
 						if c.flags.antiHeal50 then curAntiHeal50 += 1 end
 						if c.flags.revive then curRevive += 1 end
 						if c.flags.antiCC then curAntiCC += 1 end
+						if c.flags.sunder then curSunder += 1 end
+						if c.flags.bossDmg then curBossDmg += 1 end
+						if c.flags.shield then curShield += 1 end
 						if sl == "Hat" and c.flags.teamAura then curAuraHat += 1 end
 					end
 				end
 			end
 
-			if emptySlots > 0 then
-				table.insert(reasons, "มีช่องว่างไม่ได้ใส่ของ " .. emptySlots .. " ช่อง")
-			end
-			if curSoulGem > 1 then
-				table.insert(reasons, "ใส่ SoulGem ซ้ำ " .. curSoulGem .. " ชิ้น (เกมล็อก 1 ครั้ง/ตัว/ชั้น ใช้ชิ้นเดียวพอ)")
-			elseif curSoulGem == 0 and needNoDeath and hasInBag.soulGem then
-				table.insert(reasons, "โหมดนี้ห้ามตัวตายแต่ยังขาด SoulGem (MoonpetalBattleDress)")
-				boosts.soulGem = (boosts.soulGem or 0) + 6000
-			end
-			if curAntiHeal > 2 then
-				table.insert(reasons, "ใส่ของตัดฮีลซ้ำ " .. curAntiHeal .. " ชิ้น (เกมนับเฉพาะตัวแรงสุด ไม่ทับกัน)")
-			elseif curAntiHeal50 == 0 and needAntiHeal and hasInBag.antiHeal50 then
-				table.insert(reasons, "ด่านนี้บอส/มอนฮีลหนักแต่ยังขาดตัดฮีล 50% (GrinningSkullMask / NightHawk)")
-				boosts.antiHeal = (boosts.antiHeal or 0) + 7500
-			end
-			if noReviveMode and curRevive > 0 then
-				table.insert(reasons, "ด่าน Saber Alter ปิด Revive แต่ทีมใส่ของ Revive อยู่ " .. curRevive .. " ชิ้น")
-				boosts.noRevivePenalty = true
-			end
-			if needAntiCC and curAntiCC == 0 and hasInBag.antiCC then
-				table.insert(reasons, "ด่าน DIO/PvP มีหยุดเวลา/สตัน แต่ทีมยังไม่มีของกัน CC")
-				boosts.antiCC = (boosts.antiCC or 0) + 6500
-			end
-			if curAuraHat < math.min(#targetEntries, hasInBag.teamAuraHat) and not isStoryFast then
-				table.insert(reasons, "ยังซ้อนหมวก Team Aura ไม่ครบ (ใส่ " .. curAuraHat .. "/" .. math.min(#targetEntries, hasInBag.teamAuraHat) .. " ใบ)")
-				boosts.teamAura = (boosts.teamAura or 0) + 5000
-			end
-
-			-- Progressive Strategy Pivot when user clicks Re-Analyze again
-			local pivot = (stState.attempt - 1) % 3 + 1
-			if #reasons == 0 or stState.attempt >= 2 then
-				if pivot == 1 then
-					table.insert(reasons, "ปรับโฟกัส [รอบ " .. stState.attempt .. "]: เพิ่มการเอาตัวรอด (Shield / Dodge / Lifesteal / Anti-Heal)")
-					boosts.survive = (boosts.survive or 0) + 5000
-					boosts.dps = 0
-					boosts.mana = 0
-				elseif pivot == 2 then
-					table.insert(reasons, "ปรับโฟกัส [รอบ " .. stState.attempt .. "]: ดัน DPS สูงสุด (Crit / BossDmg / Sunder / Execute)")
-					boosts.dps = (boosts.dps or 0) + 5500
-					boosts.survive = 0
-					boosts.mana = 0
-				else
-					table.insert(reasons, "ปรับโฟกัส [รอบ " .. stState.attempt .. "]: เร่งสกิลไวสุด (ManaGain / AttackSpeed / Team Aura)")
-					boosts.mana = (boosts.mana or 0) + 5500
-					boosts.survive = 0
-					boosts.dps = 0
-				end
-			end
-
-			logAction("SMART", "🔍 ผลวิเคราะห์ชุดเดิม [" .. mode .. "]: " .. table.concat(reasons, " | "), true)
-		end
-
-		-- Score & assign items with Non-Stack enforcement
-		local usedItem = {}
-		local teamHas = { soulGem = false, antiHeal50 = false, roseprism = false }
-
-		local function scoreCandidate(c, entry)
-			local sc = c.mainScore * 1.15
-			local f = c.flags
-			local b = boosts
-
-			-- Non-stack hard guards
-			if f.soulGem and teamHas.soulGem then sc -= 12000 end
-			if f.antiHeal50 and teamHas.antiHeal50 then sc -= 6000 end
-			if noReviveMode and f.revive then sc -= 10000 end
-
-			if c.slot == "Weapon" then
-				if entry.isHealer then
-					if f.arrowOfHope and not teamHas.roseprism then sc += 11000 end
-					if f.teamAura then sc += 4500 end
-					if c.ps == "AttackSpeed" then sc += c.pv * 55 end
-				else
-					if f.sunder and f.crit then sc += 8500 + (b.dps or 0) end
-					if c.fx.DoubleStrike then sc += 6800 + (b.dps or 0) * 0.6 end
-					if isBossMode and f.bossDmg then sc += 6200 + (b.dps or 0) end
-					if needArmorPierce and f.armorPierce then sc += 7500 end
-					if isStoryFast and (f.execute or f.teamAura) then sc += 7000 end
-					if entry.arch == "Tank" and (f.shield or f.lifesteal) then sc += 4500 + (b.survive or 0) end
-					if entry.hasBurnOrPoison and f.burnOrPoison then sc += 3200 end
-					if f.lifesteal and (b.survive or 0) > 0 then sc += 4500 + (b.survive or 0) end
-					if c.ps == "AttackSpeed" or c.ps == "DamagePct" or c.ps == "CritChance" then
-						sc += c.pv * (45 + ((b.dps or 0) > 0 and 20 or 0))
-					end
-				end
-				if needAntiHeal and not teamHas.antiHeal50 and f.antiHeal50 then
-					sc += 5500 + (b.antiHeal or 0)
-				end
-			elseif c.slot == "Hat" then
-				if needAntiHeal and not teamHas.antiHeal50 and f.antiHeal50 and (entry.isHealer or (b.antiHeal or 0) > 0) then
-					sc += 11500 + (b.antiHeal or 0)
-				elseif f.speedAura and f.teamAura then
-					sc += 10500 + (b.teamAura or 0) + (b.mana or 0) * 0.4
-				elseif f.teamAura then
-					sc += 6500 + (b.teamAura or 0)
-				end
-				if needAntiCC and entry.isFrontline and f.antiCC then sc += 5500 + (b.antiCC or 0) end
-				if (entry.usesMana or entry.isHealer) and f.mana then sc += 3000 + (b.mana or 0) end
-				if entry.isFrontline and f.lifesteal then sc += 2500 + (b.survive or 0) * 0.6 end
-				if (entry.usesMana or entry.isHealer) and c.ps == "ManaGain" then
-					sc += c.pv * (45 + ((b.mana or 0) > 0 and 25 or 0))
-				elseif c.ps == "DamagePct" then
-					sc += c.pv * (40 + ((b.dps or 0) > 0 and 20 or 0))
-				elseif c.ps == "HealthPct" then
-					sc += c.pv * (30 + ((b.survive or 0) > 0 and 20 or 0))
-				end
-			elseif c.slot == "Clothing" then
-				if needNoDeath and not teamHas.soulGem and f.soulGem and (entry.isHealer or #targetEntries == 1) then
-					sc += 12500 + (b.soulGem or 0)
-				elseif f.ramp and f.dodge then
-					sc += 9200 + (b.dps or 0) * 0.5 + (b.mana or 0) * 0.5
-				elseif f.shield then
-					sc += 6500 + (b.survive or 0)
-				elseif f.dodge then
-					sc += 5800 + (b.survive or 0) * 0.7
-				end
-				if needAntiCC and f.antiCC then sc += 5500 + (b.antiCC or 0) end
-				if (b.survive or 0) > 0 and (f.shield or f.lifesteal or c.ps == "Armor" or c.ps == "HealthPct") then
-					sc += 3500
-				end
-				if c.ps == "HealthPct" or c.ps == "Armor" or c.ps == "Dodge" then
-					sc += c.pv * (35 + ((b.survive or 0) > 0 and 20 or 0))
-				end
-			end
-			return sc
-		end
-
-		local function pickBest(slot, entry)
-			local best, bestSc = nil, -1e9
-			for _, cand in ipairs(bySlot[slot]) do
-				if not usedItem[cand.it.id] then
-					local sc = scoreCandidate(cand, entry)
-					if sc > bestSc then
-						bestSc = sc
-						best = cand
-					end
-				end
-			end
-			if best then
-				usedItem[best.it.id] = true
-				if best.flags.soulGem then teamHas.soulGem = true end
-				if best.flags.antiHeal50 then teamHas.antiHeal50 = true end
-				if best.flags.arrowOfHope then teamHas.roseprism = true end
-			end
-			return best
+			if emptySlots > 0 then table.insert(auditReasons, "ช่องว่าง " .. emptySlots .. " ช่อง") end
+			if curSoulGem > 1 then table.insert(auditReasons, "SoulGem ซ้ำ " .. curSoulGem .. " ชิ้น") end
+			if curSoulGem == 0 and needNoDeath and hasInBag.soulGem then table.insert(auditReasons, "ขาด SoulGem กันตาย") end
+			if curAntiHeal50 == 0 and needAntiHeal and hasInBag.antiHeal50 then table.insert(auditReasons, "ขาดตัดฮีล 50%") end
+			if noReviveMode and curRevive > 0 then table.insert(auditReasons, "ใส่ Revive ในด่าน NoRevive") end
+			if needAntiCC and curAntiCC == 0 and hasInBag.antiCC then table.insert(auditReasons, "ขาดกัน Stun/Freeze") end
+			if isBossMode and curBossDmg == 0 and curSunder >= 3 then table.insert(auditReasons, "ใส่ Sunder ซ้ำ " .. curSunder .. " ชิ้นแต่ขาดอาวุธ +80% Boss Dmg") end
+			if curShield == 0 and (needNoDeath or isBossMode) then table.insert(auditReasons, "ขาดเสื้อโล่/กัน One-Shot") end
 		end
 
 		-- Assign support/healer first so unique team items (RoseprismBow, SoulGem, GrinningSkullMask) go to them
@@ -3684,29 +3582,228 @@ local function main()
 			return a.entry.basePwr > b.entry.basePwr
 		end)
 
-		local plan = {}
-		local sigParts = {}
-		for _, item in ipairs(assignOrder) do
-			local w = pickBest("Weapon", item.entry)
-			local h = pickBest("Hat", item.entry)
-			local c = pickBest("Clothing", item.entry)
-			plan[item.slotIdx] = {
-				entry = item.entry,
-				Weapon = w and w.it.id or nil,
-				Hat = h and h.it.id or nil,
-				Clothing = c and c.it.id or nil,
-				names = {
-					w and w.def.Name or "-",
-					h and h.def.Name or "-",
-					c and c.def.Name or "-",
-				},
-			}
-			table.insert(sigParts, item.entry.u.id .. ":" .. tostring(w and w.it.id) .. "," .. tostring(h and h.it.id) .. "," .. tostring(c and c.it.id))
+		local STRATEGIES = {
+			{ id = "BossMelt", label = "Boss Melt (Sunder + ซ้อน Anti-Boss +80%)" },
+			{ id = "CritStack", label = "Full Crit/ASPD Stack (ซ้อน ScissorBlade + StarPlatinum + Godspeed)" },
+			{ id = "SustainCounter", label = "Sustain & Counter (ตัดฮีล 50% + โล่/Parry/กัน One-Shot)" },
+			{ id = "SkillSpamCC", label = "Skill Spam & CC (ManaGain + ตีเบิ้ล/พาราไลซ์/ดูดมานา)" },
+		}
+
+		local function buildPlanForStrategy(stratId, penalizeCurSet)
+			local usedItem = {}
+			local teamHas = { soulGem = false, antiHeal50 = false, roseprism = false, sunderCount = 0 }
+
+			local function scoreCandidate(c, entry)
+				local sc = c.mainScore * 1.15
+				local f = c.flags
+				local idName = tostring(c.def and c.def.Id or "")
+
+				-- Hard Non-Stack & Mode Guards
+				if f.soulGem and teamHas.soulGem then sc -= 18000 end
+				if f.antiHeal50 and teamHas.antiHeal50 then sc -= 9000 end
+				if noReviveMode and f.revive then sc -= 15000 end
+
+				-- Optional gentle penalty on currently worn non-healer gear when forcing a fresh test set
+				if penalizeCurSet and not entry.isHealer and (curTeamDefCounts[idName] or 0) >= 2 then
+					sc -= 3500
+				end
+
+				local isUnderleveled = (entry.u.level or 1) < 200
+
+				if c.slot == "Weapon" then
+					if entry.isHealer then
+						if f.arrowOfHope and not teamHas.roseprism then sc += 16000 end
+						if f.teamAura then sc += 6000 end
+						if c.ps == "AttackSpeed" then sc += c.pv * 60 end
+					elseif stratId == "BossMelt" then
+						-- 1st DPS opens Sunder (+15% team dmg), remaining stack AntiMagicDemonSword (+80% Boss) / Kabutowari
+						if teamHas.sunderCount == 0 and f.sunder and f.crit then
+							sc += 14500
+						elseif f.bossDmg then
+							sc += 14000
+						elseif needArmorPierce and f.armorPierce then
+							sc += 13500
+						elseif f.sunder and f.crit then
+							sc += 10500
+						elseif c.fx.DoubleStrike then
+							sc += 9500
+						end
+						if c.ps == "DamagePct" or c.ps == "AttackSpeed" then sc += c.pv * 65 end
+					elseif stratId == "CritStack" then
+						if f.sunder and f.crit then sc += 15000 end
+						if f.bossDmg and isBossMode then sc += 11000 end
+						if c.fx.DoubleStrike then sc += 9500 end
+						if isStoryFast and (f.execute or f.teamAura) then sc += 11000 end
+						if c.ps == "AttackSpeed" or c.ps == "CritChance" or c.ps == "DamagePct" then sc += c.pv * 65 end
+					elseif stratId == "SustainCounter" then
+						if f.armorPierce and needArmorPierce then sc += 14000 end
+						if f.bossDmg and isBossMode then sc += 12500 end
+						if f.lifesteal then sc += 11500 end
+						if f.shield then sc += 10500 end
+						if c.fx.DoubleStrike then sc += 10000 end
+						if teamHas.sunderCount == 0 and f.sunder then sc += 12000 end
+						if needAntiHeal and not teamHas.antiHeal50 and f.antiHeal50 then sc += 12000 end
+						if c.ps == "AttackSpeed" or c.ps == "DamagePct" then sc += c.pv * 55 end
+					elseif stratId == "SkillSpamCC" then
+						if c.fx.DoubleStrike then sc += 14500 end
+						if f.mana then sc += 12500 end
+						if idName == "AzureSpiritBow" or idName == "FrierenRubyStaff" then sc += 12000 end
+						if teamHas.sunderCount == 0 and f.sunder then sc += 11500 end
+						if c.ps == "AttackSpeed" or c.ps == "CritChance" then sc += c.pv * 60 end
+					else
+						-- AutoMeta (Button 1): Max damage stackable for selected mode
+						if isBossMode then
+							if teamHas.sunderCount == 0 and f.sunder and f.crit then
+								sc += 14000
+							elseif needArmorPierce and f.armorPierce then
+								sc += 13500
+							elseif f.bossDmg then
+								sc += 13200
+							elseif f.sunder and f.crit then
+								sc += 11500
+							elseif c.fx.DoubleStrike then
+								sc += 9500
+							end
+						else
+							if f.sunder and f.crit then sc += 13500 end
+							if isStoryFast and (f.execute or f.teamAura) then sc += 12000 end
+							if f.bossDmg and not entry.hitsAll then sc += 11000 end
+							if c.fx.DoubleStrike then sc += 9500 end
+						end
+						if c.ps == "AttackSpeed" or c.ps == "DamagePct" or c.ps == "CritChance" then sc += c.pv * 55 end
+					end
+				elseif c.slot == "Hat" then
+					if stratId == "SustainCounter" then
+						if needAntiHeal and not teamHas.antiHeal50 and f.antiHeal50 and entry.isHealer then
+							sc += 17000
+						elseif (isUnderleveled or entry.isFrontline) and (idName == "HornedVoidCrown" or idName == "BerserkerHelmet" or idName == "CinderRescueHelmet") then
+							sc += 15000
+						elseif needAntiCC and f.antiCC then
+							sc += 13500
+						elseif f.speedAura and f.teamAura then
+							sc += 11500
+						end
+					elseif stratId == "SkillSpamCC" then
+						if entry.isHealer and idName == "LeoriosRoundGlasses" then
+							sc += 16000
+						elseif f.mana and f.teamAura then
+							sc += 14500
+						elseif f.mana then
+							sc += 12500
+						elseif f.speedAura and f.teamAura then
+							sc += 11500
+						end
+						if c.ps == "ManaGain" then sc += c.pv * 80 end
+					else
+						-- AutoMeta / BossMelt / CritStack: Stack StarPlatinumCap (5x = +60% ASPD/Dmg), 1x GrinningSkullMask for Chainsaw Man
+						if mode == "Boss_ChainsawMan" and not teamHas.antiHeal50 and f.antiHeal50 and entry.isHealer then
+							sc += 17000
+						elseif f.speedAura and f.teamAura then
+							sc += 14500
+						elseif f.teamAura then
+							sc += 9500
+						end
+						if (entry.usesMana or entry.isHealer) and c.ps == "ManaGain" then sc += c.pv * 55
+						elseif c.ps == "DamagePct" then sc += c.pv * 50
+						elseif c.ps == "HealthPct" then sc += c.pv * 35 end
+					end
+				elseif c.slot == "Clothing" then
+					if needNoDeath and not teamHas.soulGem and f.soulGem and (entry.isHealer or #targetEntries == 1) then
+						sc += 17500
+					elseif stratId == "SustainCounter" then
+						if idName == "WraithKnightArmor" or idName == "StarfallArcherUniform" or idName == "AmestrisOfficerUniform" or idName == "Psyger0WhiteArmor" then
+							sc += 14500
+						elseif f.shield then
+							sc += 12000
+						elseif f.ramp and f.dodge then
+							sc += 9500
+						end
+						if c.ps == "HealthPct" or c.ps == "Armor" or c.ps == "Dodge" then sc += c.pv * 65 end
+					elseif stratId == "SkillSpamCC" then
+						if idName == "StarfallArcherUniform" or idName == "FrierenWhiteCoat" or idName == "AmestrisOfficerUniform" then
+							sc += 13500
+						elseif f.ramp and f.dodge then
+							sc += 11000
+						end
+					else
+						-- AutoMeta / BossMelt / CritStack: Stack GodspeedTop (+30% Dodge, +100% ASPD Ramp)
+						if f.ramp and f.dodge then
+							sc += 14000
+						elseif f.shield then
+							sc += 9500
+						elseif f.dodge then
+							sc += 8500
+						end
+						if c.ps == "HealthPct" or c.ps == "Armor" or c.ps == "Dodge" then sc += c.pv * 45 end
+					end
+				end
+				return sc
+			end
+
+			local function pickBest(slot, entry)
+				local best, bestSc = nil, -1e9
+				for _, cand in ipairs(bySlot[slot]) do
+					if not usedItem[cand.it.id] then
+						local sc = scoreCandidate(cand, entry)
+						if sc > bestSc then
+							bestSc = sc
+							best = cand
+						end
+					end
+				end
+				if best then
+					usedItem[best.it.id] = true
+					if best.flags.soulGem then teamHas.soulGem = true end
+					if best.flags.antiHeal50 then teamHas.antiHeal50 = true end
+					if best.flags.arrowOfHope then teamHas.roseprism = true end
+					if best.flags.sunder then teamHas.sunderCount += 1 end
+				end
+				return best
+			end
+
+			local builtPlan = {}
+			local sigParts = {}
+			for _, item in ipairs(assignOrder) do
+				local w = pickBest("Weapon", item.entry)
+				local h = pickBest("Hat", item.entry)
+				local c = pickBest("Clothing", item.entry)
+				builtPlan[item.slotIdx] = {
+					entry = item.entry,
+					Weapon = w and w.it.id or nil,
+					Hat = h and h.it.id or nil,
+					Clothing = c and c.it.id or nil,
+					names = {
+						w and w.def.Name or "-",
+						h and h.def.Name or "-",
+						c and c.def.Name or "-",
+					},
+				}
+				table.insert(sigParts, item.entry.u.id .. ":" .. tostring(w and w.it.id) .. "," .. tostring(h and h.it.id) .. "," .. tostring(c and c.it.id))
+			end
+			table.sort(sigParts)
+			return builtPlan, table.concat(sigParts, "|")
 		end
 
-		local newSig = table.concat(sigParts, "|")
-		if isReanalyze and newSig == stState.lastSignature then
-			logAction("SMART", "ชุดที่ใส่อยู่ตอนนี้คือชุดที่ดีที่สุดจากของในคลังสำหรับโฟกัสนี้แล้ว (กดวิเคราะห์ซ้ำอีกครั้งเพื่อสลับโฟกัส)", true)
+		local plan, newSig, chosenStratLabel = nil, "", "Auto Meta (" .. mode .. ")"
+		if not isReanalyze then
+			plan, newSig = buildPlanForStrategy("AutoMeta", false)
+		else
+			-- Try up to 4 strategies to guarantee a genuinely different loadout when user wants to test/fix a loss
+			for stepOffset = 0, #STRATEGIES - 1 do
+				local idx = ((stState.attempt - 1 + stepOffset) % #STRATEGIES) + 1
+				local strat = STRATEGIES[idx]
+				local candPlan, candSig = buildPlanForStrategy(strat.id, stepOffset >= 2)
+				plan, newSig, chosenStratLabel = candPlan, candSig, strat.label
+				if candSig ~= curTeamSig then
+					stState.attempt = idx
+					break
+				end
+			end
+			if #auditReasons > 0 then
+				logAction("SMART", "🔍 วิเคราะห์ชุดเดิม: " .. table.concat(auditReasons, " | ") .. " → สลับเป็น: " .. chosenStratLabel, true)
+			else
+				logAction("SMART", "🔍 สลับกลยุทธ์ทดสอบชุดใหม่: " .. chosenStratLabel, true)
+			end
 		end
 		stState.lastSignature = newSig
 
@@ -3721,7 +3818,7 @@ local function main()
 			end
 		end
 
-		local unequipCount, equipCount = 0, 0
+		local equipCount = 0
 		for i = 1, #targetEntries do
 			local p = plan[i]
 			if p then
@@ -3736,7 +3833,6 @@ local function main()
 							if unitById[curOwn.uid] and type(unitById[curOwn.uid].equip) == "table" then
 								unitById[curOwn.uid].equip[curOwn.slot] = nil
 							end
-							unequipCount += 1
 							task.wait(0.03)
 						end
 					end
@@ -3762,12 +3858,13 @@ local function main()
 						task.wait(0.04)
 					end
 				end
-				table.insert(summary, p.entry.u.name .. "(" .. p.entry.arch .. ")")
+				table.insert(summary, p.entry.u.name .. "[" .. p.names[1] .. "]")
 			end
 		end
 
-		local tag = isReanalyze and ("จัดใหม่รอบ #" .. stState.attempt) or "ใส่ของอัตโนมัติ"
-		logAction("SMART", tag .. " [" .. mode .. "] สำเร็จ (เปลี่ยน " .. equipCount .. " ชิ้น): " .. table.concat(summary, ", "), true)
+		local statusMsg = (isReanalyze and ("✅ [" .. chosenStratLabel .. "] ") or ("✅ [" .. mode .. "] "))
+			.. "เปลี่ยน " .. equipCount .. " ชิ้น: " .. table.concat(summary, ", ")
+		setStatus(statusMsg, true)
 	end
 
 	function Loops.AutoTravelBossTick()
@@ -6241,6 +6338,17 @@ local function main()
 			return mk("TextLabel", { Size = UDim2.new(1, -8, 1, 0), Position = UDim2.fromOffset(4, 0), BackgroundTransparency = 1, Text = "", TextColor3 = C_SUB, Font = Enum.Font.Gotham, TextSize = 11, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left }, statusBar)
 		end
 
+		function UI.InfoText(initialText)
+			local wrap = mk("Frame", { LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C_PANEL, BorderSizePixel = 0 }, body)
+			corner(wrap, 6)
+			mk("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, wrap)
+			local lbl = mk("TextLabel", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Text = initialText or "", TextColor3 = C_SUB, Font = Enum.Font.Gotham, TextSize = 11, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left }, wrap)
+			return function(msg, ok)
+				lbl.Text = tostring(msg or "")
+				lbl.TextColor3 = (ok == false) and Color3.fromRGB(255, 120, 120) or Color3.fromRGB(160, 235, 175)
+			end
+		end
+
 		function UI.LogBox()
 			local box = mk("ScrollingFrame", { LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 260), BackgroundColor3 = C_PANEL, BorderSizePixel = 0, ScrollBarThickness = 3, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y }, body)
 			corner(box, 6)
@@ -6450,6 +6558,7 @@ local function main()
 	UI.Button("🔍 วิเคราะห์เหตุผลที่ยังไม่ดีพอ & จัดให้ดีกว่าเดิม", function()
 		task.spawn(function() Helpers.ApplySmartGear(true) end)
 	end)
+	Core._setSmartGearStatus = UI.InfoText("พร้อมใช้งาน (กดตอนอยู่นอกฉากต่อสู้ / Lobby)")
 
 	UI.CreateTab("PvP", "⚡ PvP/อื่นๆ")
 	UI.Section("🚀 Ultimate FPS Boost (บูส FPS + โชว์สถิติฟาร์ม)")
