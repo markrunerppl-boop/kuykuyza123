@@ -3320,6 +3320,22 @@ local function main()
 			end
 		end
 
+		if Helpers._smartGearBusy then
+			setStatus("⏳ กำลังจัดของอยู่ กรุณารอสักครู่...", false)
+			return
+		end
+		Helpers._smartGearBusy = true
+		local okRun, errRun = pcall(function()
+			Helpers._applySmartGearInner(isReanalyze, setStatus)
+		end)
+		Helpers._smartGearBusy = false
+		if not okRun then
+			setStatus("❌ เกิดข้อผิดพลาด: " .. tostring(errRun), false)
+		end
+	end
+
+	function Helpers._applySmartGearInner(isReanalyze, setStatus)
+
 		if LocalPlayer:GetAttribute("InBattle") == true then
 			setStatus("⚠️ กำลังอยู่ในฉากต่อสู้ — กรุณากลับล็อบบี้หรือรอจบรอบก่อนกดเปลี่ยนของ", false)
 			return
@@ -3337,7 +3353,7 @@ local function main()
 			end)
 			pcall(function() req:FireServer() end)
 			local t0 = os.clock()
-			while liveInv == nil and os.clock() - t0 < 2.5 and Core._alive do
+			while liveInv == nil and os.clock() - t0 < 1.2 and Core._alive do
 				task.wait(0.05)
 			end
 			pcall(function() conn:Disconnect() end)
@@ -4085,13 +4101,34 @@ local function main()
 		end
 
 		local curTeamSlots = {}
+		local uidToSlot = {}
 		for k, t in pairs(inv.team or {}) do
 			local idx = tonumber(k)
 			local uid = type(t) == "table" and t.id or t
-			if idx and uid then curTeamSlots[idx] = uid end
+			if idx and uid then
+				curTeamSlots[idx] = uid
+				uidToSlot[uid] = idx
+			end
 		end
 
 		local failCount = 0
+		if scope == "TeamAndGear" and setSlotRem then
+			-- Clear any slot whose unit is moving to a different slot first to prevent duplicate-slot rejection
+			for i = 1, #targetEntries do
+				local p = plan[i]
+				if p then
+					local uid = p.entry.u.id
+					local oldSlot = uidToSlot[uid]
+					if oldSlot and oldSlot ~= i then
+						Net.Invoke(setSlotRem, oldSlot, nil)
+						curTeamSlots[oldSlot] = nil
+						uidToSlot[uid] = nil
+						task.wait(0.04)
+					end
+				end
+			end
+		end
+
 		local summary = {}
 		for i = 1, #targetEntries do
 			local p = plan[i]
@@ -4099,8 +4136,12 @@ local function main()
 				local uid = p.entry.u.id
 				if scope == "TeamAndGear" and setSlotRem and curTeamSlots[i] ~= uid then
 					local okSlot, resSlot = Net.Invoke(setSlotRem, i, uid)
-					if not okSlot or resSlot == false then failCount += 1 end
-					task.wait(0.06)
+					if okSlot and resSlot ~= false then
+						curTeamSlots[i] = uid
+					else
+						failCount += 1
+					end
+					task.wait(0.05)
 				end
 				if type(p.entry.u.equip) ~= "table" then p.entry.u.equip = {} end
 				local curEq = p.entry.u.equip
