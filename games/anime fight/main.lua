@@ -3492,9 +3492,10 @@ local function main()
 				end
 				return false
 			end
-			if not isStoryFast then
+			local selectedPresetNow = tostring(Core.Flags.SmartGearPreset or "AutoMeta")
+			if (not isStoryFast) or selectedPresetNow == "Wave30Push" or selectedPresetNow == "TankReflect" or selectedPresetNow == "SustainCounter" then
 				pickU(function(e) return e.isHealer and (e.u.level or 1) >= 120 end)
-				if needNoDeath or isRaidMode then
+				if needNoDeath or isRaidMode or selectedPresetNow == "Wave30Push" or selectedPresetNow == "TankReflect" then
 					pickU(function(e) return e.isFrontline and (e.u.level or 1) >= 120 end)
 				end
 			end
@@ -3709,6 +3710,7 @@ local function main()
 				-- Hard Non-Stack & Mode Guards
 				if f.soulGem and teamHas.soulGem then sc -= 18000 end
 				if f.antiHeal50 and teamHas.antiHeal50 then sc -= 9000 end
+				if f.arrowOfHope and teamHas.roseprism then sc -= 15000 end
 				if noReviveMode and f.revive then sc -= 15000 end
 
 				-- Strong penalty on currently worn repeated items when forcing a visibly different set
