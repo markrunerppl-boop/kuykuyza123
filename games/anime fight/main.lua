@@ -3256,6 +3256,8 @@ local function main()
 			{ id = "AutoMeta", name = "Auto Meta (จัดตามโหมด/ด่านอัตโนมัติ)" },
 			{ id = "CarryLeveling", name = "ทีมแบกเก็บเวล (ตัวแบกดาเมจ + ตัวเวลบัฟ/กันตาย)" },
 			{ id = "TankReflect", name = "ถึก + ดูดเลือด + เกราะสะท้อน + กันตาย" },
+			{ id = "ManaBurst", name = "เจนมานา/เริ่มเวฟสกิลเลย (70% Mana + คืนมานา)" },
+			{ id = "MaxAtkSpeed", name = "ตีเร็วสุดขีด (Max Attack Speed + Ramp + ASPD Aura)" },
 			{ id = "BossMelt", name = "Boss Melt (Sunder + ซ้อน Anti-Boss +80%)" },
 			{ id = "CritStack", name = "Full Crit/ASPD (Scissor + StarPlatinum + Godspeed)" },
 			{ id = "SustainCounter", name = "Sustain & Counter (ตัดฮีล 50% + โล่/Parry/กัน One-Shot)" },
@@ -3519,6 +3521,11 @@ local function main()
 						healBoost = txtL:find("heals on this unit's team", 1, true) ~= nil,
 						skillEcho = txtL:find("abilities also", 1, true) ~= nil,
 						manaVeil = txtL:find("paid from mana", 1, true) ~= nil or txtL:find("starts each floor with", 1, true) ~= nil,
+						manaStart = txtL:find("starts each floor with", 1, true) ~= nil,
+						manaAfterSkill = txtL:find("mana after every ability", 1, true) ~= nil,
+						manaOnKill = txtL:find("gives 5 mana", 1, true) ~= nil or txtL:find("mana fills instantly", 1, true) ~= nil,
+						manaGain = txtL:find("mana gain", 1, true) ~= nil,
+						aspdBoost = txtL:find("attack speed", 1, true) ~= nil,
 						reflect = txtL:find("reflects", 1, true) ~= nil,
 						dmgReduce = txtL:find("less damage", 1, true) ~= nil,
 						regen = txtL:find("regenerates", 1, true) ~= nil,
@@ -3641,6 +3648,8 @@ local function main()
 		local STRATEGIES = {
 			{ id = "CarryLeveling", label = "ทีมแบกเก็บเวล (ตัวแบกดาเมจ + ตัวเวลบัฟ/กันตาย)" },
 			{ id = "TankReflect", label = "ถึก + ดูดเลือด + เกราะสะท้อน + กันตาย" },
+			{ id = "ManaBurst", label = "เจนมานา/เริ่มเวฟสกิลเลย (70% Mana + คืนมานา)" },
+			{ id = "MaxAtkSpeed", label = "ตีเร็วสุดขีด (Max Attack Speed + Ramp + ASPD Aura)" },
 			{ id = "BossMelt", label = "Boss Melt (Sunder + ซ้อน Anti-Boss +80%)" },
 			{ id = "SustainCounter", label = "Sustain & Counter (ตัดฮีล 50% + โล่/Parry/กัน One-Shot)" },
 			{ id = "CritStack", label = "Full Crit/ASPD (Scissor + StarPlatinum + Godspeed)" },
@@ -3729,6 +3738,21 @@ local function main()
 						if teamHas.sunderCount == 0 and f.sunder then sc += 12000 end
 						if needAntiHeal and not teamHas.antiHeal50 and f.antiHeal50 then sc += 12000 end
 						if c.ps == "AttackSpeed" or c.ps == "DamagePct" then sc += c.pv * 55 end
+					elseif stratId == "ManaBurst" then
+						-- Instant wave skill / fast mana generation weapons
+						if f.manaOnKill then sc += 16500
+						elseif f.skillEcho then sc += 15000
+						elseif c.fx.DoubleStrike then sc += 14000
+						elseif teamHas.sunderCount == 0 and f.sunder then sc += 12000 end
+						if c.ps == "AttackSpeed" then sc += c.pv * 80 end
+					elseif stratId == "MaxAtkSpeed" then
+						-- Maximum attack speed + double strike + ASPD passive weapons
+						if f.ramp then sc += 16000
+						elseif c.fx.DoubleStrike then sc += 15500
+						elseif f.sunder and f.crit then sc += 13000
+						elseif f.bossDmg then sc += 12000 end
+						if c.ps == "AttackSpeed" then sc += c.pv * 140
+						elseif c.ps == "DamagePct" or c.ps == "CritChance" then sc += c.pv * 45 end
 					elseif stratId == "SkillSpamCC" then
 						if c.fx.DoubleStrike then sc += 14500 end
 						if f.mana then sc += 12500 end
@@ -3792,6 +3816,17 @@ local function main()
 						elseif f.speedAura and f.teamAura then
 							sc += 11500
 						end
+					elseif stratId == "ManaBurst" then
+						if f.manaGain and f.teamAura then sc += 17000
+						elseif f.manaGain then sc += 16000
+						elseif f.manaAfterSkill then sc += 15000
+						elseif f.speedAura and f.teamAura then sc += 12000 end
+						if c.ps == "ManaGain" then sc += c.pv * 120 end
+					elseif stratId == "MaxAtkSpeed" then
+						if f.speedAura and f.teamAura then sc += 17000
+						elseif f.aspdBoost then sc += 15500
+						elseif f.teamAura then sc += 11000 end
+						if c.ps == "DamagePct" or c.ps == "ManaGain" then sc += c.pv * 55 end
 					elseif stratId == "SkillSpamCC" then
 						if entry.isHealer and f.healBoost then
 							sc += 16000
@@ -3851,6 +3886,19 @@ local function main()
 							sc += 9500
 						end
 						if c.ps == "HealthPct" or c.ps == "Armor" or c.ps == "Dodge" then sc += c.pv * 65 end
+					elseif stratId == "ManaBurst" then
+						-- Mana Veil (start floor with 30% mana) or Okabe (instant 100% mana on ally death)
+						if f.manaStart then sc += 17500
+						elseif f.manaOnKill then sc += 15500
+						elseif f.manaVeil then sc += 14500
+						elseif f.ramp and f.dodge then sc += 10500 end
+						if c.ps == "HealthPct" or c.ps == "Dodge" or c.ps == "Armor" then sc += c.pv * 50 end
+					elseif stratId == "MaxAtkSpeed" then
+						-- GodspeedTop (+100% ASPD Ramp + 30% Dodge)
+						if f.ramp then sc += 17500
+						elseif f.dodge then sc += 12500
+						elseif f.shield then sc += 10000 end
+						if c.ps == "Dodge" or c.ps == "HealthPct" or c.ps == "Armor" then sc += c.pv * 55 end
 					elseif stratId == "SkillSpamCC" then
 						if f.manaVeil or f.shield then
 							sc += 13500
