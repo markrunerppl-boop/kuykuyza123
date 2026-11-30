@@ -3840,21 +3840,36 @@ local function main()
 			end
 		end
 
+		local curTeamSlots = {}
+		for k, t in pairs(inv.team or {}) do
+			local idx = tonumber(k)
+			local uid = type(t) == "table" and t.id or t
+			if idx and uid then curTeamSlots[idx] = uid end
+		end
+
+		local failCount = 0
 		local summary = {}
 		for i = 1, #targetEntries do
 			local p = plan[i]
 			if p then
 				local uid = p.entry.u.id
-				if scope == "TeamAndGear" and setSlotRem then
-					Net.Invoke(setSlotRem, i, uid)
-					task.wait(0.05)
+				if scope == "TeamAndGear" and setSlotRem and curTeamSlots[i] ~= uid then
+					local okSlot, resSlot = Net.Invoke(setSlotRem, i, uid)
+					if not okSlot or resSlot == false then failCount += 1 end
+					task.wait(0.06)
 				end
-				local curEq = type(p.entry.u.equip) == "table" and p.entry.u.equip or {}
+				if type(p.entry.u.equip) ~= "table" then p.entry.u.equip = {} end
+				local curEq = p.entry.u.equip
 				for _, sl in ipairs({ "Weapon", "Hat", "Clothing" }) do
 					local wantId = p[sl]
 					if wantId and curEq[sl] ~= wantId then
-						Net.Invoke(equipRem, uid, sl, wantId)
-						equipCount += 1
+						local okEq, resEq = Net.Invoke(equipRem, uid, sl, wantId)
+						if okEq and resEq ~= false then
+							equipCount += 1
+							curEq[sl] = wantId
+						else
+							failCount += 1
+						end
 						task.wait(0.04)
 					end
 				end
@@ -3862,9 +3877,18 @@ local function main()
 			end
 		end
 
-		local statusMsg = (isReanalyze and ("✅ [" .. chosenStratLabel .. "] ") or ("✅ [" .. mode .. "] "))
-			.. "เปลี่ยน " .. equipCount .. " ชิ้น: " .. table.concat(summary, ", ")
-		setStatus(statusMsg, true)
+		if equipCount > 0 and req then
+			pcall(function() req:FireServer() end)
+		end
+
+		if failCount > 0 then
+			local warnMsg = "⚠️ [" .. (isReanalyze and chosenStratLabel or mode) .. "] ใส่สำเร็จ " .. equipCount .. " ชิ้น / ล้มเหลว " .. failCount .. " ชิ้น (เกมอาจล็อกระหว่างสู้หรือคูลดาวน์)"
+			setStatus(warnMsg, false)
+		else
+			local statusMsg = (isReanalyze and ("✅ [" .. chosenStratLabel .. "] ") or ("✅ [" .. mode .. "] "))
+				.. "เปลี่ยน " .. equipCount .. " ชิ้น: " .. table.concat(summary, ", ")
+			setStatus(statusMsg, true)
+		end
 	end
 
 	function Loops.AutoTravelBossTick()
