@@ -163,6 +163,7 @@ local function main()
 			StoryActs = { ["1"] = true },
 			StoryDifficulty = "Easy",
 			AutoUpgradeSkill = false,
+			AutoGoHome = true,
 			AutoDungeon = false,
 			DungeonId = "ShrineGrounds",
 			DungeonStartFloor = 1,
@@ -1863,7 +1864,10 @@ local function main()
 
 		local chestLimit = tonumber(inv.chestLimit)
 		local chestCount = tonumber(inv.chestCount)
-		if chestLimit and chestCount and chestCount >= chestLimit then return false end
+		if chestLimit and chestCount and chestCount >= chestLimit then
+			Loops._buyFullUntil = os.clock() + 1.2
+			return false
+		end
 
 		local tierNum = tonumber(chest:GetAttribute("Tier"))
 		if Core.Flags.AutoPlaceChest then
@@ -1878,12 +1882,18 @@ local function main()
 								placedCount += 1
 							end
 						end
-						if placedCount >= chestLimit then return false end
+						if placedCount >= chestLimit then
+							Loops._buyFullUntil = os.clock() + 1.2
+							return false
+						end
 					end
 				end
 				if tierNum then
 					local lx, lz = Helpers.FindFreeSpot(plot, tierNum)
-					if not (lx and lz) then return false end
+					if not (lx and lz) then
+						Loops._buyFullUntil = os.clock() + 1.2
+						return false
+					end
 				end
 			end
 		end
@@ -2074,14 +2084,16 @@ local function main()
 	end
 
 	function Loops.GoHome(tag: string)
+		if Core.Flags.AutoGoHome == false then return end
 		local goHome = Net.Remote("GoHome")
 		if not (goHome and goHome:IsA("RemoteEvent")) then return end
 		task.delay(1, function()
-			if not Core._alive then return end
+			if not Core._alive or Core.Flags.AutoGoHome == false then return end
 			local ok = pcall(function()
 				goHome:FireServer()
 			end)
 			if ok then
+				Core:MarkTransition(1.5)
 				logAction(tag, "กลับมายืนที่บ้าน (GoHome) สำเร็จ", true)
 			end
 		end)
@@ -2434,9 +2446,10 @@ local function main()
 		local results = pg and pg:FindFirstChild("Results")
 		local endScreen = results and results:FindFirstChild("EndScreen")
 		if endScreen and endScreen:IsA("GuiObject") and endScreen.Visible then
-			Loops.lastDungeonAt = os.clock()
+			Loops.lastDungeonAt = os.clock() + 1.5
 			local ok, res, err = Net.Invoke(battleReq, "Quit")
 			if ok and res ~= false then
+				Core:MarkTransition(2.0)
 				logAction("DUNGEON", "จบการต่อสู้ -> ออกจากหน้าสรุปผลเพื่อเริ่มใหม่", true)
 			else
 				logAction("DUNGEON", "ออกจากหน้าสรุปผลไม่สำเร็จ: " .. tostring(err or res), false)
@@ -2448,9 +2461,10 @@ local function main()
 			if LocalPlayer:GetAttribute("BattleKind") == "Dungeon" then
 				local floor = tonumber(LocalPlayer:GetAttribute("BattleFloor")) or 0
 				if floor > endFloor then
-					Loops.lastDungeonAt = os.clock()
+					Loops.lastDungeonAt = os.clock() + 1.5
 					local ok, res, err = Net.Invoke(battleReq, "Quit")
 					if ok and res ~= false then
+						Core:MarkTransition(2.0)
 						logAction("DUNGEON", string.format("จบชั้น %d แล้ว -> ออกจากดันเจียน (%s)", endFloor, dungeonId), true)
 					else
 						logAction("DUNGEON", "ออกจากดันเจียนไม่สำเร็จ: " .. tostring(err or res), false)
@@ -5100,13 +5114,15 @@ local function main()
 	end
 
 	function Loops.AutoBuyTick()
-		if Core.Busy or os.clock() < Loops.backoffUntil or Helpers.IsRaidPlace() or Helpers.IsBossPlace() then return end
+		local now = os.clock()
+		if Core.Busy or now < Loops.backoffUntil or now < (Loops._buyFullUntil or 0) or Helpers.IsRaidPlace() or Helpers.IsBossPlace() then return end
 		if not Helpers.IsAlive() then return end
 		local list, folder = Loops.SelectTargets()
 		if not list or #list == 0 then return end
 		Core.Busy = true
 		for _, entry in ipairs(list) do
-			if not (Core._alive and Core.Flags.AutoBuyChest) or os.clock() < Loops.backoffUntil then break end
+			local tNow = os.clock()
+			if not (Core._alive and Core.Flags.AutoBuyChest) or tNow < Loops.backoffUntil or tNow < (Loops._buyFullUntil or 0) then break end
 			local ok, bought = pcall(Loops.BuyChest, entry, folder)
 			if not ok then
 				logAction("ERR", bought, false)
@@ -5125,7 +5141,8 @@ local function main()
 
 	function Loops.AutoBuyFreeTick()
 		if Core.Flags.AutoBuyChest then return end
-		if Core.Busy or os.clock() < Loops.backoffUntil or Helpers.IsRaidPlace() or Helpers.IsBossPlace() then return end
+		local now = os.clock()
+		if Core.Busy or now < Loops.backoffUntil or now < (Loops._buyFullUntil or 0) or Helpers.IsRaidPlace() or Helpers.IsBossPlace() then return end
 		if not Helpers.IsAlive() then return end
 		local plot = Helpers.GetPlot()
 		local folder = plot and plot:FindFirstChild("ActiveChests")
@@ -5418,9 +5435,22 @@ local function main()
 		}
 	end
 
+	local function setPropRaw(inst: any, prop: string, val: any)
+		inst[prop] = val
+	end
+
+	local function setPartLowPoly(inst: BasePart)
+		inst.Material = Enum.Material.SmoothPlastic
+		inst.CastShadow = false
+		inst.Reflectance = 0
+	end
+
 	local function saveProp(inst: Instance, prop: string, curVal: any)
 		local bucket = FpsBoost.savedProps[inst]
 		if not bucket then
+			local cnt = (FpsBoost._savedCount or 0)
+			if cnt >= 2500 then return end
+			FpsBoost._savedCount = cnt + 1
 			bucket = {}
 			FpsBoost.savedProps[inst] = bucket
 		end
@@ -5459,18 +5489,18 @@ local function main()
 			local cur = (inst :: any).Enabled
 			if cur then
 				saveProp(inst, "Enabled", cur)
-				pcall(function() (inst :: any).Enabled = false end)
+				pcall(setPropRaw, inst, "Enabled", false)
 			end
 		elseif inst:IsA("Explosion") then
 			if inst.Visible then
 				saveProp(inst, "Visible", true)
-				pcall(function() inst.Visible = false end)
+				pcall(setPropRaw, inst, "Visible", false)
 			end
 		elseif inst:IsA("Decal") or inst:IsA("Texture") then
 			local cur = (inst :: any).Transparency
 			if cur < 1 then
 				saveProp(inst, "Transparency", cur)
-				pcall(function() (inst :: any).Transparency = 1 end)
+				pcall(setPropRaw, inst, "Transparency", 1)
 			end
 		elseif inst:IsA("BasePart") then
 			if FpsBoost.render3DOff then return end
@@ -5481,22 +5511,18 @@ local function main()
 				if mat ~= Enum.Material.SmoothPlastic then saveProp(inst, "Material", mat) end
 				if sh then saveProp(inst, "CastShadow", sh) end
 				if ref ~= 0 then saveProp(inst, "Reflectance", ref) end
-				pcall(function()
-					inst.Material = Enum.Material.SmoothPlastic
-					inst.CastShadow = false
-					inst.Reflectance = 0
-				end)
+				pcall(setPartLowPoly, inst)
 			end
 		elseif inst:IsA("PostEffect") or inst:IsA("Clouds") then
 			local cur = (inst :: any).Enabled
 			if cur then
 				saveProp(inst, "Enabled", cur)
-				pcall(function() (inst :: any).Enabled = false end)
+				pcall(setPropRaw, inst, "Enabled", false)
 			end
 		elseif inst:IsA("Atmosphere") then
 			if inst.Density ~= 0 then
 				saveProp(inst, "Density", inst.Density)
-				pcall(function() inst.Density = 0 end)
+				pcall(setPropRaw, inst, "Density", 0)
 			end
 		end
 	end
@@ -5793,7 +5819,9 @@ local function main()
 	end
 
 	function FpsBoost.UpdateOverlay()
-		if not FpsBoost.active or not FpsBoost._gui then return end
+		if not FpsBoost.active or not FpsBoost._gui or not FpsBoost._gui.Enabled then return end
+		local activeFrame = FpsBoost.render3DOff and FpsBoost._fullFrame or FpsBoost._miniFrame
+		if not (activeFrame and activeFrame.Visible) then return end
 		local s = FpsBoost.GetFarmingSummary()
 		local r = FpsBoost._refs
 		if FpsBoost.render3DOff then
@@ -5888,10 +5916,17 @@ local function main()
 		end)
 
 		if FpsBoost._fpsConn then pcall(function() FpsBoost._fpsConn:Disconnect() end) end
+		FpsBoost._fpsAcc = 0
+		FpsBoost._fpsFrames = 0
 		FpsBoost._fpsConn = RunService.RenderStepped:Connect(function(dt)
-			if dt > 0 then
-				local instFps = 1 / dt
-				FpsBoost.fps = (FpsBoost.fps == 0) and instFps or (FpsBoost.fps * 0.85 + instFps * 0.15)
+			if not (FpsBoost._gui and FpsBoost._gui.Enabled) then return end
+			FpsBoost._fpsAcc += dt
+			FpsBoost._fpsFrames += 1
+			if FpsBoost._fpsAcc >= 0.25 then
+				local instFps = FpsBoost._fpsFrames / FpsBoost._fpsAcc
+				FpsBoost.fps = (FpsBoost.fps == 0) and instFps or (FpsBoost.fps * 0.75 + instFps * 0.25)
+				FpsBoost._fpsAcc = 0
+				FpsBoost._fpsFrames = 0
 			end
 		end)
 
@@ -5950,6 +5985,7 @@ local function main()
 			end
 		end
 		table.clear(FpsBoost.savedProps)
+		FpsBoost._savedCount = 0
 
 		if FpsBoost._capApplied then
 			local capFn = (ENV and ENV.setfpscap) or setfpscap
@@ -6874,6 +6910,9 @@ local function main()
 		logAction("CFG", "Auto Dungeon: " .. (on and "ON" or "OFF"), on)
 		if on then Loops.StartAutoDungeon() end
 	end)
+	UI.Toggle("วาร์ปกลับบ้านหลังเข้าด่าน (ปิดเพื่อลดแลคบน UGPhone)", "AutoGoHome", function(on)
+		logAction("CFG", "Auto GoHome: " .. (on and "ON" or "OFF"), on)
+	end)
 	UI.NumberInput("ชั้นเริ่มต้น (Start Floor)", "DungeonStartFloor", 1)
 	UI.NumberInput("จบชั้นที่ (ออกเมื่อพ้นชั้นนี้)", "DungeonEndFloor", 1)
 	UI.DungeonSelect()
@@ -7217,10 +7256,19 @@ local function main()
 	task.spawn(function()
 		local lastInvReqAt = 0
 		local lastMapSyncAt = os.clock()
+		local lastMaintAt = os.clock()
 		local lastStatusText = ""
 		status.Size = UDim2.new(1, 0, 0, 48)
 		while Core._alive do
 			local nowTick = os.clock()
+			if nowTick - lastMaintAt >= 30 then
+				lastMaintAt = nowTick
+				Core:PruneConns()
+				for k, v in pairs(Net._cache) do
+					if not v or not v.Parent then Net._cache[k] = nil end
+				end
+				pcall(collectgarbage, "step", 150)
+			end
 			if Helpers.Inventory == nil and nowTick - lastInvReqAt >= 5 then
 				lastInvReqAt = nowTick
 				local reqInv = Net.Remote("RequestInventory")
