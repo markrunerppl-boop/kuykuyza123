@@ -1757,7 +1757,7 @@ local function main()
 		return Helpers._chestTemplates[tier]
 	end
 
-	function Helpers.FindFreeSpot(plot, tier: number)
+	function Helpers.FindFreeSpot(plot, tier: number, skipCount: number?)
 		local build = plot and plot:FindFirstChild("Build")
 		local cfg = Helpers.GetConfig()
 		local tmpl = Helpers.GetChestTemplate(tier)
@@ -1782,6 +1782,8 @@ local function main()
 			end
 		end
 
+		local skip = math.max(0, math.floor(tonumber(skipCount) or 0))
+		local firstX, firstZ = nil, nil
 		local stepX = math.max(1.5, hx * 2 + 0.4)
 		local stepZ = math.max(1.5, hz * 2 + 0.4)
 		local x = -maxX
@@ -1796,13 +1798,17 @@ local function main()
 							break
 						end
 					end
-					if not overlap then return x, z end
+					if not overlap then
+						if not firstX then firstX, firstZ = x, z end
+						if skip == 0 then return x, z end
+						skip -= 1
+					end
 				end
 				z += stepZ
 			end
 			x += stepX
 		end
-		return nil, nil
+		return firstX, firstZ
 	end
 
 	-- =================================================================
@@ -1924,6 +1930,7 @@ local function main()
 		end
 
 		local cashBefore = Helpers.GetCash()
+		local invSeqBefore = Helpers._invSeq or 0
 		local mutAttr = chest:GetAttribute("Mutation")
 		local mutArg = (type(mutAttr) == "string" and mutAttr ~= "") and mutAttr or nil
 		local priceLabel = entry.price == 0 and "FREE" or ("¥" .. Helpers.Format(entry.price))
@@ -1932,7 +1939,8 @@ local function main()
 		local t0, ok, fired = os.clock(), false, false
 		local lastFire = 0
 		while os.clock() - t0 < 1.8 and Core._alive and Helpers.IsAlive() do
-			if not chest.Parent or Helpers.GetCash() < cashBefore then
+			local invUpdated = (Helpers._invSeq or 0) > invSeqBefore
+			if invUpdated or (price > 0 and (not chest.Parent or Helpers.GetCash() < cashBefore)) or (price == 0 and fired and not chest.Parent) then
 				ok = true
 				break
 			end
@@ -1949,7 +1957,8 @@ local function main()
 					if not Core.Flags.TeleportToBelt then break end
 					snapToAnchor()
 					task.wait(0.15)
-					if not chest.Parent or Helpers.GetCash() < cashBefore then
+					local invUpdatedAfter = (Helpers._invSeq or 0) > invSeqBefore
+					if invUpdatedAfter or (price > 0 and (not chest.Parent or Helpers.GetCash() < cashBefore)) or (price == 0 and fired and not chest.Parent) then
 						ok = true
 						break
 					end
@@ -1980,7 +1989,12 @@ local function main()
 			end
 			logAction("BUY", "ซื้อสำเร็จ: " .. label, true)
 			if Core.Flags.AutoPlaceChest and tierNum then
-				task.wait(0.15)
+				-- wait briefly for server InventoryChanged sync (important on high-latency devices like UGPhone)
+				local syncStart = os.clock()
+				while (Helpers._invSeq or 0) <= invSeqBefore and os.clock() - syncStart < 0.65 and Core._alive do
+					task.wait(0.05)
+				end
+				task.wait(0.1)
 				Loops.PlaceChest(tierNum, mutArg)
 			end
 		else
@@ -1989,27 +2003,102 @@ local function main()
 		return ok
 	end
 
-	function Loops.PlaceChest(tier: number, mutation: string?): boolean
-		if Helpers.IsRaidPlace() or Helpers.IsBossPlace() then return false end
+	function Loops.PlaceChest(tier: number, mutation: string?, silent: boolean?): (boolean, string?)
+		if Helpers.IsRaidPlace() or Helpers.IsBossPlace() then return false, "WRONG_PLACE" end
 		local plot = Helpers.GetPlot()
 		local remote = Net.Remote("PlaceChest")
-		if not (plot and remote) then return false end
-		local lx, lz = Helpers.FindFreeSpot(plot, tier)
-		if not (lx and lz) then
-			logAction("PLACE", "พื้นที่ฐานเต็ม ไม่สามารถวางกล่องได้", false)
-			return false
-		end
-		for attempt = 1, 2 do
+		if not (plot and remote) then return false, "NO_REMOTE" end
+		local lastErr = nil
+		for attempt = 1, 3 do
+			local lx, lz = Helpers.FindFreeSpot(plot, tier, attempt - 1)
+			if not (lx and lz) then
+				if not silent then
+					logAction("PLACE", "พื้นที่ฐานเต็ม ไม่สามารถวางกล่องได้", false)
+				end
+				return false, "NO_SPOT"
+			end
 			local ok, res, err = Net.Invoke(remote, tier, lx, lz, mutation, 0)
 			if ok and res then
 				logAction("PLACE", string.format("วางกล่องที่ฐานสำเร็จ (Tier %d)", tier), true)
-				return true
+				local now = os.clock()
+				if now - (Loops._lastInvReq or 0) >= 1.5 then
+					Loops._lastInvReq = now
+					local req = Net.Remote("RequestInventory")
+					if req and req:IsA("RemoteEvent") then pcall(function() req:FireServer() end) end
+				end
+				return true, nil
 			end
-			if attempt == 1 then task.wait(0.25) else
-				logAction("PLACE", "วางกล่องไม่สำเร็จ: " .. tostring(err or res), false)
+			lastErr = tostring(err or res)
+			if attempt < 3 then
+				task.wait(0.35 * attempt)
+			elseif not silent then
+				logAction("PLACE", "วางกล่องไม่สำเร็จ: " .. lastErr, false)
 			end
 		end
-		return false
+		return false, lastErr
+	end
+
+	function Loops.AutoPlaceTick()
+		local now = os.clock()
+		if Core.Busy or now < (Loops._placeCooldownUntil or 0) or Helpers.IsRaidPlace() or Helpers.IsBossPlace() then return end
+		if not Helpers.IsAlive() then return end
+		local inv = Helpers.Inventory
+		if type(inv) ~= "table" or type(inv.chests) ~= "table" then return end
+		local plot = Helpers.GetPlot()
+		if not plot then return end
+
+		local chestLimit = tonumber(inv.chestLimit)
+		if chestLimit then
+			local placedFolder = plot:FindFirstChild("PlacedChests")
+			if placedFolder then
+				local placedCount = 0
+				for _, ch in ipairs(placedFolder:GetChildren()) do
+					if ch:IsA("Model") and not ch:GetAttribute("Opening") then
+						placedCount += 1
+					end
+				end
+				if placedCount >= chestLimit then
+					Loops._placeCooldownUntil = now + 1.5
+					return
+				end
+			end
+		end
+
+		local targetKey, targetTier, targetMut = nil, nil, nil
+		for k, item in pairs(inv.chests) do
+			if type(item) == "table" then
+				local t = tonumber(item.tier or item.Tier)
+				if t then
+					local m = item.mutation or item.Mutation or item.mut
+					targetKey = k
+					targetTier = t
+					targetMut = (type(m) == "string" and m ~= "") and m or nil
+					break
+				end
+			end
+		end
+		if not targetTier then return end
+
+		Core.Busy = true
+		local okCall, placed, reason = pcall(Loops.PlaceChest, targetTier, targetMut, true)
+		Core.Busy = false
+		if not okCall then
+			Loops._placeCooldownUntil = os.clock() + 1.5
+			logAction("ERR", placed, false)
+		elseif placed then
+			if type(Helpers.Inventory) == "table" and type(Helpers.Inventory.chests) == "table" then
+				Helpers.Inventory.chests[targetKey] = nil
+			end
+			Loops._placeCooldownUntil = os.clock() + 0.3
+		else
+			Loops._placeCooldownUntil = os.clock() + (reason == "NO_SPOT" and 2.0 or 1.5)
+		end
+	end
+
+	function Loops.StartAutoPlace()
+		if Core.Flags.AutoPlaceChest then
+			Core:Loop("AutoPlaceChest", "AutoPlaceChest", 0.8, Loops.AutoPlaceTick)
+		end
 	end
 
 	function Loops.AutoOpenTick()
@@ -5174,12 +5263,16 @@ local function main()
 			Core:Connect(invChanged.OnClientEvent, function(data)
 				if type(data) == "table" then
 					Helpers.Inventory = data
+					Helpers._invSeq = (Helpers._invSeq or 0) + 1
 					if type(data.skillTree) == "table" then
 						Helpers.SkillTree = data.skillTree
 						Helpers._skillSynced = true
 					end
 					Core._pendingShopRebuild = true
 					Core._pendingTeamRebuild = true
+					if Core.Flags.AutoPlaceChest and type(data.chests) == "table" and next(data.chests) ~= nil then
+						task.defer(Loops.AutoPlaceTick)
+					end
 				end
 			end)
 			local reqInvInit = ev:FindFirstChild("RequestInventory")
@@ -6844,7 +6937,10 @@ local function main()
 	UI.TierMultiSelect()
 	UI.Toggle("วาร์ปไปสายพานเมื่ออยู่ไกล", "TeleportToBelt")
 	UI.Toggle("วาร์ปกลับจุดเดิมหลังซื้อ", "ReturnAfterBuy")
-	UI.Toggle("วางกล่องที่ฐานอัตโนมัติหลังซื้อ", "AutoPlaceChest")
+	UI.Toggle("วางกล่องที่ฐานอัตโนมัติหลังซื้อ", "AutoPlaceChest", function(on)
+		logAction("CFG", "Auto Place Chest: " .. (on and "ON" or "OFF"), on)
+		if on then Loops.StartAutoPlace() end
+	end)
 	UI.Toggle("เปิดกล่องอัตโนมัติเมื่อพร้อม", "AutoOpenChest", function(on)
 		logAction("CFG", "Auto Open Chest: " .. (on and "ON" or "OFF"), on)
 		if on then Loops.StartAutoOpen() end
@@ -7324,6 +7420,7 @@ local function main()
 
 	Loops.StartAutoBuy()
 	Loops.StartAutoBuyFree()
+	Loops.StartAutoPlace()
 	Loops.StartAutoBuyShop()
 	Loops.StartAutoOpen()
 	Loops.StartAutoStory()
