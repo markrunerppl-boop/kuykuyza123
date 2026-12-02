@@ -45,6 +45,10 @@ local function main()
 		end
 	end
 
+	function Core:InTransition(): boolean
+		return os.clock() < (self._transitionUntil or 0)
+	end
+
 	function Core:PruneConns()
 		local conns = self._conns
 		local writeIdx = 1
@@ -1944,7 +1948,7 @@ local function main()
 				ok = true
 				break
 			end
-			if os.clock() < Loops.backoffUntil then break end
+			if os.clock() < Loops.backoffUntil or Core:InTransition() or Loops.battleBusy then break end
 
 			if not (anchor and anchor.Parent and prompt and prompt.Parent and prompt.Enabled) then
 				prompt = Helpers.FindAnchor(folder, chest)
@@ -1972,7 +1976,7 @@ local function main()
 			task.wait(0.05)
 		end
 
-		if moved and Core.Flags.ReturnAfterBuy then
+		if moved and Core.Flags.ReturnAfterBuy and not Core:InTransition() then
 			local r = Helpers.GetRoot()
 			if r then
 				r.AssemblyLinearVelocity = Vector3.zero
@@ -2040,7 +2044,7 @@ local function main()
 
 	function Loops.AutoPlaceTick()
 		local now = os.clock()
-		if Core.Busy or now < (Loops._placeCooldownUntil or 0) or Helpers.IsRaidPlace() or Helpers.IsBossPlace() then return end
+		if Core.Busy or Loops.battleBusy or Core:InTransition() or now < (Loops._placeCooldownUntil or 0) or Helpers.IsRaidPlace() or Helpers.IsBossPlace() then return end
 		if not Helpers.IsAlive() then return end
 		local inv = Helpers.Inventory
 		if type(inv) ~= "table" or type(inv.chests) ~= "table" then return end
@@ -2102,7 +2106,7 @@ local function main()
 	end
 
 	function Loops.AutoOpenTick()
-		if Core.Busy or Helpers.IsRaidPlace() or Helpers.IsBossPlace() then return end
+		if Core.Busy or Loops.battleBusy or Core:InTransition() or Helpers.IsRaidPlace() or Helpers.IsBossPlace() then return end
 		if not Helpers.IsAlive() then return end
 		local plot = Helpers.GetPlot()
 		local placed = plot and plot:FindFirstChild("PlacedChests")
@@ -2147,10 +2151,11 @@ local function main()
 					opened = true
 					break
 				end
+				if Core:InTransition() or Loops.battleBusy then break end
 				task.wait(0.05)
 			end
 
-			if moved and Core.Flags.ReturnAfterBuy then
+			if moved and Core.Flags.ReturnAfterBuy and not Core:InTransition() then
 				local r = Helpers.GetRoot()
 				if r then r.CFrame = origin end
 			end
@@ -2176,8 +2181,16 @@ local function main()
 		if Core.Flags.AutoGoHome == false then return end
 		local goHome = Net.Remote("GoHome")
 		if not (goHome and goHome:IsA("RemoteEvent")) then return end
+		Loops._goHomeGen = (Loops._goHomeGen or 0) + 1
+		local myGen = Loops._goHomeGen
 		task.delay(1, function()
-			if not Core._alive or Core.Flags.AutoGoHome == false then return end
+			if not Core._alive or Core.Flags.AutoGoHome == false or myGen ~= Loops._goHomeGen then return end
+			local waitStart = os.clock()
+			while (Core.Busy or Loops.battleBusy) and os.clock() - waitStart < 2.5 and Core._alive do
+				if myGen ~= Loops._goHomeGen or Core.Flags.AutoGoHome == false then return end
+				task.wait(0.1)
+			end
+			if not Core._alive or Core.Flags.AutoGoHome == false or myGen ~= Loops._goHomeGen or Core.Busy or Loops.battleBusy then return end
 			local ok = pcall(function()
 				goHome:FireServer()
 			end)
@@ -2189,9 +2202,11 @@ local function main()
 	end
 
 	function Loops.AutoReplayTick()
+		local now = os.clock()
+		if Core.Busy or Loops.battleBusy or Core:InTransition() or now < (Loops.battleCooldownUntil or 0) then return end
 		local bk = LocalPlayer:GetAttribute("BattleKind")
 		local isStoryMode = not Helpers.IsRaidPlace() and not Helpers.IsBossPlace() and bk ~= "Dungeon" and bk ~= "Pvp"
-		if (Core.Flags.AutoStory and isStoryMode) or (Core.Flags.AutoDungeon and bk == "Dungeon") or ((Core.Flags.AutoRaid or Core.Flags.AutoRaidReplay or Core.Flags.AutoRaidReturn) and (bk == "Raid" or Helpers.IsRaidPlace())) or ((Core.Flags.AutoBoss or Core.Flags.AutoBossReplay or Core.Flags.AutoBossReturn) and (bk == "Boss" or Helpers.IsBossPlace())) or ((Core.Flags.AutoPvp or Core.Flags.AutoPvpReplay) and (bk == "Pvp" or LocalPlayer:GetAttribute("PvpSide") ~= nil)) then return end
+		if Core.Flags.AutoDungeon or (Core.Flags.AutoStory and isStoryMode) or ((Core.Flags.AutoRaid or Core.Flags.AutoRaidReplay or Core.Flags.AutoRaidReturn) and (bk == "Raid" or Helpers.IsRaidPlace())) or ((Core.Flags.AutoBoss or Core.Flags.AutoBossReplay or Core.Flags.AutoBossReturn) and (bk == "Boss" or Helpers.IsBossPlace())) or ((Core.Flags.AutoPvp or Core.Flags.AutoPvpReplay) and (bk == "Pvp" or LocalPlayer:GetAttribute("PvpSide") ~= nil)) then return end
 		if Core.Flags.AutoSwapMaxUnits and isStoryMode and type(Helpers.Inventory) == "table" then
 			local hasMax, _, canReplace = Helpers.HasMaxLevelTeamUnit(Helpers.Inventory)
 			if hasMax and canReplace then return end
@@ -2229,8 +2244,10 @@ local function main()
 	end
 
 	function Loops.AutoNextStageTick()
+		local now = os.clock()
+		if Core.Busy or Loops.battleBusy or Core:InTransition() or now < (Loops.battleCooldownUntil or 0) then return end
 		local bk = LocalPlayer:GetAttribute("BattleKind")
-		if Core.Flags.AutoStory or (Core.Flags.AutoDungeon and bk == "Dungeon") or ((Core.Flags.AutoRaid or Core.Flags.AutoRaidReplay or Core.Flags.AutoRaidReturn) and (bk == "Raid" or Helpers.IsRaidPlace())) or ((Core.Flags.AutoBoss or Core.Flags.AutoBossReplay or Core.Flags.AutoBossReturn) and (bk == "Boss" or Helpers.IsBossPlace())) or ((Core.Flags.AutoPvp or Core.Flags.AutoPvpReplay) and (bk == "Pvp" or LocalPlayer:GetAttribute("PvpSide") ~= nil)) then return end
+		if Core.Flags.AutoStory or Core.Flags.AutoDungeon or ((Core.Flags.AutoRaid or Core.Flags.AutoRaidReplay or Core.Flags.AutoRaidReturn) and (bk == "Raid" or Helpers.IsRaidPlace())) or ((Core.Flags.AutoBoss or Core.Flags.AutoBossReplay or Core.Flags.AutoBossReturn) and (bk == "Boss" or Helpers.IsBossPlace())) or ((Core.Flags.AutoPvp or Core.Flags.AutoPvpReplay) and (bk == "Pvp" or LocalPlayer:GetAttribute("PvpSide") ~= nil)) then return end
 		if Core.Flags.AutoSwapMaxUnits and bk == "Story" and type(Helpers.Inventory) == "table" then
 			local hasMax, _, canReplace = Helpers.HasMaxLevelTeamUnit(Helpers.Inventory)
 			if hasMax and canReplace then return end
@@ -2291,7 +2308,9 @@ local function main()
 	end
 
 	function Loops.AutoStoryTick()
-		if os.clock() - Loops.lastStoryAt < 2 then return end
+		local now = os.clock()
+		if Core.Flags.AutoDungeon or Core.Busy or Loops.battleBusy or Core:InTransition() or now < (Loops.battleCooldownUntil or 0) then return end
+		if now - Loops.lastStoryAt < 2 then return end
 		if Helpers.IsRaidPlace() or Helpers.IsBossPlace() then return end
 		local battleReq = Net.Remote("BattleRequest")
 		if not battleReq then return end
@@ -2522,7 +2541,9 @@ local function main()
 	end
 
 	function Loops.AutoDungeonTick()
-		if os.clock() - Loops.lastDungeonAt < 2 then return end
+		local now = os.clock()
+		if Core.Busy or Loops.battleBusy or Core:InTransition() or now < (Loops.battleCooldownUntil or 0) then return end
+		if now - Loops.lastDungeonAt < 2 then return end
 		if Helpers.IsRaidPlace() or Helpers.IsBossPlace() then return end
 		local battleReq = Net.Remote("BattleRequest")
 		if not battleReq then return end
@@ -2535,12 +2556,18 @@ local function main()
 		local results = pg and pg:FindFirstChild("Results")
 		local endScreen = results and results:FindFirstChild("EndScreen")
 		if endScreen and endScreen:IsA("GuiObject") and endScreen.Visible then
+			Loops.battleBusy = true
+			Loops._goHomeGen = (Loops._goHomeGen or 0) + 1
 			Loops.lastDungeonAt = os.clock() + 1.5
 			local ok, res, err = Net.Invoke(battleReq, "Quit")
+			Loops.battleBusy = false
 			if ok and res ~= false then
-				Core:MarkTransition(2.0)
+				Helpers.CloseResultsUI()
+				Core:MarkTransition(2.5)
+				Loops.battleCooldownUntil = os.clock() + 1.5
 				logAction("DUNGEON", "จบการต่อสู้ -> ออกจากหน้าสรุปผลเพื่อเริ่มใหม่", true)
 			else
+				Loops.battleCooldownUntil = os.clock() + 1.5
 				logAction("DUNGEON", "ออกจากหน้าสรุปผลไม่สำเร็จ: " .. tostring(err or res), false)
 			end
 			return
@@ -2550,12 +2577,18 @@ local function main()
 			if LocalPlayer:GetAttribute("BattleKind") == "Dungeon" then
 				local floor = tonumber(LocalPlayer:GetAttribute("BattleFloor")) or 0
 				if floor > endFloor then
+					Loops.battleBusy = true
+					Loops._goHomeGen = (Loops._goHomeGen or 0) + 1
 					Loops.lastDungeonAt = os.clock() + 1.5
 					local ok, res, err = Net.Invoke(battleReq, "Quit")
+					Loops.battleBusy = false
 					if ok and res ~= false then
-						Core:MarkTransition(2.0)
+						Helpers.CloseResultsUI()
+						Core:MarkTransition(2.5)
+						Loops.battleCooldownUntil = os.clock() + 1.5
 						logAction("DUNGEON", string.format("จบชั้น %d แล้ว -> ออกจากดันเจียน (%s)", endFloor, dungeonId), true)
 					else
+						Loops.battleCooldownUntil = os.clock() + 1.5
 						logAction("DUNGEON", "ออกจากดันเจียนไม่สำเร็จ: " .. tostring(err or res), false)
 					end
 				end
@@ -2563,12 +2596,17 @@ local function main()
 			return
 		end
 
-		Loops.lastDungeonAt = os.clock()
+		Loops.battleBusy = true
+		Loops.lastDungeonAt = os.clock() + 1.5
 		local ok, res, err = Net.Invoke(battleReq, "Start", dungeonId, startFloor)
+		Loops.battleBusy = false
 		if ok and res ~= false then
+			Core:MarkTransition(2.5)
+			Loops.battleCooldownUntil = os.clock() + 1.5
 			logAction("DUNGEON", string.format("เริ่มลงดันเจียน %s (ชั้น %d -> %d)", dungeonId, startFloor, endFloor), true)
 			Loops.GoHome("DUNGEON")
 		else
+			Loops.battleCooldownUntil = os.clock() + 1.5
 			logAction("DUNGEON", "เข้าดันเจียนไม่สำเร็จ: " .. tostring(err or res), false)
 		end
 	end
@@ -5204,14 +5242,14 @@ local function main()
 
 	function Loops.AutoBuyTick()
 		local now = os.clock()
-		if Core.Busy or now < Loops.backoffUntil or now < (Loops._buyFullUntil or 0) or Helpers.IsRaidPlace() or Helpers.IsBossPlace() then return end
+		if Core.Busy or Loops.battleBusy or Core:InTransition() or now < Loops.backoffUntil or now < (Loops._buyFullUntil or 0) or Helpers.IsRaidPlace() or Helpers.IsBossPlace() then return end
 		if not Helpers.IsAlive() then return end
 		local list, folder = Loops.SelectTargets()
 		if not list or #list == 0 then return end
 		Core.Busy = true
 		for _, entry in ipairs(list) do
 			local tNow = os.clock()
-			if not (Core._alive and Core.Flags.AutoBuyChest) or tNow < Loops.backoffUntil or tNow < (Loops._buyFullUntil or 0) then break end
+			if not (Core._alive and Core.Flags.AutoBuyChest) or Loops.battleBusy or Core:InTransition() or tNow < Loops.backoffUntil or tNow < (Loops._buyFullUntil or 0) then break end
 			local ok, bought = pcall(Loops.BuyChest, entry, folder)
 			if not ok then
 				logAction("ERR", bought, false)
@@ -5231,7 +5269,7 @@ local function main()
 	function Loops.AutoBuyFreeTick()
 		if Core.Flags.AutoBuyChest then return end
 		local now = os.clock()
-		if Core.Busy or now < Loops.backoffUntil or now < (Loops._buyFullUntil or 0) or Helpers.IsRaidPlace() or Helpers.IsBossPlace() then return end
+		if Core.Busy or Loops.battleBusy or Core:InTransition() or now < Loops.backoffUntil or now < (Loops._buyFullUntil or 0) or Helpers.IsRaidPlace() or Helpers.IsBossPlace() then return end
 		if not Helpers.IsAlive() then return end
 		local plot = Helpers.GetPlot()
 		local folder = plot and plot:FindFirstChild("ActiveChests")
@@ -5279,6 +5317,12 @@ local function main()
 			if reqInvInit and reqInvInit:IsA("RemoteEvent") then
 				pcall(function() reqInvInit:FireServer() end)
 			end
+		end
+		local travelFade = ev:FindFirstChild("TravelFade")
+		if travelFade and travelFade:IsA("RemoteEvent") then
+			Core:Connect(travelFade.OnClientEvent, function(_mode, dur)
+				Core:MarkTransition((tonumber(dur) or 0.8) + 0.6)
+			end)
 		end
 		local function bindShopChanged(sc)
 			if not (sc and sc:IsA("RemoteEvent")) then return end
