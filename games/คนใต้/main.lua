@@ -422,12 +422,112 @@ local function main()
         elseif zoneId == "OpenSea" then
             local rockPos = Helpers.GetZoneTargetPos("RockIsland") or Vector3.new(230, 5, -760)
             local distRock = (Vector2.new(pos.X, pos.Z) - Vector2.new(rockPos.X, rockPos.Z)).Magnitude
-            return pos.Z <= -280 and distCircle <= 3180 and distRock > 190
+            return pos.Z <= -220 and distCircle <= 3180 and distRock > 185
         end
         local targetPos = Helpers.GetZoneTargetPos(zoneId)
         if not targetPos then return true end
+        local radiusMap = { RockIsland = 155, Mangrove = 160, Illegal = 140 }
+        local maxDist = radiusMap[zoneId] or 130
         local distXZ = (Vector2.new(pos.X, pos.Z) - Vector2.new(targetPos.X, targetPos.Z)).Magnitude
-        return distXZ <= 110
+        return distXZ <= maxDist
+    end
+
+    function Helpers.GetBucketCount()
+        local attrCount = tonumber(LocalPlayer:GetAttribute("BucketCount")) or 0
+        local attrCap = tonumber(LocalPlayer:GetAttribute("BucketCap")) or 6
+        local toolCount = 0
+        for _, t in ipairs(Helpers.GetAllTools()) do
+            if t:GetAttribute("FishBucketItem") == true or string.lower(t.Name):find("bucket") ~= nil then
+                local c = tonumber(t:GetAttribute("Count"))
+                if c and c > toolCount then
+                    toolCount = c
+                end
+            end
+        end
+        return math.max(attrCount, toolCount), attrCap
+    end
+
+    function Helpers.PutHeldFishInBucket(waitForFish)
+        local char = LocalPlayer.Character
+        if not char then return false end
+        local held = char:FindFirstChild("HeldFish")
+        if not held and waitForFish then
+            local t0 = os.clock()
+            while Core.Alive and not held and (os.clock() - t0) < 1.3 do
+                task.wait(0.1)
+                char = LocalPlayer.Character
+                held = char and char:FindFirstChild("HeldFish") or nil
+            end
+        end
+        if not held then return false end
+
+        local bCount, bCap = Helpers.GetBucketCount()
+        if bCount < bCap and held:GetAttribute("BucketOk") ~= false then
+            local okPut, resPut = Net.Invoke("FishBucket", "Put")
+            if okPut and type(resPut) == "table" and resPut.ok then
+                Core.Log(string.format("เก็บปลาลงถังสำเร็จ (%d/%d)", math.min(bCount + 1, bCap), bCap))
+                return true
+            end
+        end
+
+        if char and char:FindFirstChild("HeldFish") then
+            local okCrate, resCrate = Net.Invoke("BoatCrate", "Put")
+            if okCrate and type(resCrate) == "table" and resCrate.ok then
+                Core.Log("เก็บปลาใหญ่ลงลังเรือสำเร็จ")
+                return true
+            end
+        end
+        return false
+    end
+
+    function Helpers.SellAllFish(forceMarket)
+        local _, hrp, hum = Helpers.GetRoot()
+        if not hrp or not hum or hum.Health <= 0 then return false end
+
+        local marketPos = Vector3.new(-24.0, 5.5, -30.0)
+        if forceMarket or (hrp.Position - marketPos).Magnitude > 35 then
+            if hum.SeatPart then
+                pcall(function() hum.Sit = false end)
+                task.wait(0.25)
+            end
+            Core.SetStatus("กำลังไปตลาดปลาเพื่อขาย...")
+            Helpers.SafeTeleport(marketPos)
+            task.wait(0.35)
+        end
+
+        local bCountBefore = Helpers.GetBucketCount()
+        local soldAny = false
+
+        local okB, resB = Net.Invoke("FishBucket", "Sell")
+        if okB and type(resB) == "table" and resB.ok then
+            soldAny = true
+            Stats.FishSold = Stats.FishSold + math.max(bCountBefore, 1)
+            Core.Log("ขายปลาในถังสำเร็จ (FishBucket Sell)")
+        end
+
+        local okL, resL = Net.Invoke("SellLoad")
+        if okL and type(resL) == "table" and resL.ok then
+            soldAny = true
+            Core.Log("ขายปลาบนเรือ/ลังสำเร็จ (SellLoad)")
+        end
+
+        local char = LocalPlayer.Character
+        if char and char:FindFirstChild("HeldFish") then
+            local okH, resH = Net.Invoke("SellFish")
+            if okH and type(resH) == "table" and resH.ok then
+                soldAny = true
+                Stats.FishSold = Stats.FishSold + 1
+                Core.Log("ขายปลาในมือสำเร็จ (SellFish)")
+            end
+        end
+
+        local okT, resT = Net.Invoke("TrapSellBag")
+        if okT and type(resT) == "table" and resT.ok then
+            soldAny = true
+            Core.Log("ขายปูในถุงสำเร็จ (TrapSellBag)")
+        end
+
+        return soldAny
     end
 
     function Helpers.GetMyBoat()
@@ -460,13 +560,15 @@ local function main()
 
         if Helpers.IsInFishingZone(hrp.Position, zoneId) then
             if hum.SeatPart and hum.SeatPart:IsA("VehicleSeat") then
-                local seatBoat = hum.SeatPart:FindFirstAncestorOfClass("Model")
+                local seatPos = hum.SeatPart.Position
                 pcall(function() hum.Sit = false end)
-                task.wait(0.25)
-                if seatBoat then
-                    local deckY = tonumber(seatBoat:GetAttribute("DeckHeight")) or 1.3
-                    Helpers.SafeTeleport(seatBoat:GetPivot().Position + Vector3.new(0, deckY + 3.2, 0))
+                local tStand = os.clock()
+                while hum.SeatPart ~= nil and (os.clock() - tStand) < 1.2 do
+                    pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)
+                    task.wait(0.1)
                 end
+                Helpers.SafeTeleport(seatPos + Vector3.new(0, 3.2, 0))
+                task.wait(0.2)
             end
             return true
         end
@@ -538,7 +640,7 @@ local function main()
             local dx = targetPos.X - cur.X
             local dz = targetPos.Z - cur.Z
             local dist = math.sqrt(dx * dx + dz * dz)
-            if dist <= 35 or Helpers.IsInFishingZone(cur, zoneId) then
+            if dist <= 25 then
                 break
             end
             if dist > 400 and (os.clock() - lastStream) > 2.5 then
@@ -569,14 +671,24 @@ local function main()
                 boatRoot.AssemblyAngularVelocity = Vector3.zero
             end
         end)
+
+        -- ลุกจากที่นั่งคนขับให้เรียบร้อยก่อนวางตัวละครบนดาดฟ้าเรือ
         pcall(function() hum.Sit = false end)
+        local tExit = os.clock()
+        while hum.SeatPart ~= nil and (os.clock() - tExit) < 1.5 do
+            pcall(function()
+                hum.Sit = false
+                hum:ChangeState(Enum.HumanoidStateType.Jumping)
+            end)
+            task.wait(0.1)
+        end
+        task.wait(0.2)
+
+        local standAnchor = (driverSeat and driverSeat.Parent) and driverSeat.Position or boat:GetPivot().Position
+        Helpers.SafeTeleport(standAnchor + Vector3.new(0, 3.2, 0))
         task.wait(0.3)
 
-        local deckY = tonumber(boat:GetAttribute("DeckHeight")) or 1.3
-        Helpers.SafeTeleport(boat:GetPivot().Position + Vector3.new(0, deckY + 3.2, 0))
-        task.wait(0.25)
-
-        if Helpers.IsInFishingZone(boat:GetPivot().Position, zoneId) then
+        if Helpers.IsInFishingZone(hrp.Position, zoneId) then
             Core.Log("ขับเรือถึงเขต " .. info.Label .. " พร้อมตกปลา")
             return true
         end
@@ -675,6 +787,15 @@ local function main()
                 end
             end
 
+            if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HeldFish") then
+                if Config.AutoPutBucket then
+                    Helpers.PutHeldFishInBucket(false)
+                end
+                if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HeldFish") and Config.AutoSellFish then
+                    Helpers.SellAllFish(true)
+                end
+            end
+
             Helpers.EquipFishingRod()
             Loops.BiteReceived = false
             Loops.CastEnded = false
@@ -685,7 +806,8 @@ local function main()
             Core.SetStatus("กำลังเหวี่ยงเบ็ด...")
             local okCast, resCast = Net.Invoke("CastLine", power, aimDir)
             if not okCast or type(resCast) ~= "table" or not resCast.ok or type(resCast.args) ~= "table" then
-                task.wait(0.8)
+                Core.Log("เหวี่ยงเบ็ดไม่ผ่าน: " .. tostring(type(resCast) == "table" and (resCast.key or resCast.err) or resCast))
+                task.wait(0.9)
                 return
             end
 
@@ -734,12 +856,7 @@ local function main()
             end
 
             if Config.AutoPutBucket then
-                task.wait(0.25)
-                local bCount = tonumber(LocalPlayer:GetAttribute("BucketCount")) or 0
-                local bCap = tonumber(LocalPlayer:GetAttribute("BucketCap")) or 6
-                if bCount < bCap then
-                    Net.Invoke("FishBucket", "Put")
-                end
+                Helpers.PutHeldFishInBucket(true)
             end
         end)
         Core.Busy = false
@@ -748,20 +865,22 @@ local function main()
         end
     end)
 
-    -- 2. Auto Sell Fish / Load Loop (Anti-Spam Pre-Check)
-    Core.Loop(4.0, function()
-        if not Config.AutoSellFish or not Helpers.IsAlive() then return end
-        local bCount = tonumber(LocalPlayer:GetAttribute("BucketCount")) or 0
-        local bCap = tonumber(LocalPlayer:GetAttribute("BucketCap")) or 6
-        if bCount <= 0 then return end
-        if Config.AutoFish and bCount < bCap then return end
+    -- 2. Auto Sell Fish / Bucket / Load Loop (Anti-Spam Pre-Check)
+    Core.Loop(3.5, function()
+        if not Config.AutoSellFish or Core.Busy or not Helpers.IsAlive() then return end
+        local bCount, bCap = Helpers.GetBucketCount()
+        local hasHeld = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HeldFish") ~= nil
+        if bCount <= 0 and not hasHeld then return end
+        if Config.AutoFish and bCount < bCap and not hasHeld then return end
 
-        local okSell, resSell = Net.Invoke("SellLoad")
-        if okSell and type(resSell) == "table" and resSell.ok then
-            Stats.FishSold = Stats.FishSold + bCount
-            Core.Log("ขายปลาสำเร็จ (SellLoad)")
+        Core.Busy = true
+        local okSell, errSell = pcall(function()
+            Helpers.SellAllFish(true)
+        end)
+        Core.Busy = false
+        if not okSell then
+            Core.Log("AutoSellErr: " .. tostring(errSell))
         end
-        Net.Invoke("TrapSellBag")
     end)
 
     -- 3. Auto Pickup Dropped Fruit Loop
@@ -1161,6 +1280,83 @@ local function main()
         return btn
     end
 
+    local function addDropdown(page, label, options, getCurrentId, onSelect)
+        local wrap = Instance.new("Frame")
+        wrap.Size = UDim2.new(1, -6, 0, 32)
+        wrap.BackgroundColor3 = Color3.fromRGB(32, 36, 46)
+        wrap.BorderSizePixel = 0
+        wrap.ClipsDescendants = true
+        wrap.Parent = page
+        Instance.new("UICorner", wrap).CornerRadius = UDim.new(0, 6)
+
+        local header = Instance.new("TextButton")
+        header.Size = UDim2.new(1, 0, 0, 32)
+        header.BackgroundColor3 = Color3.fromRGB(40, 95, 130)
+        header.BorderSizePixel = 0
+        header.Font = Enum.Font.GothamSemibold
+        header.TextSize = 12
+        header.TextColor3 = Color3.fromRGB(245, 248, 250)
+        header.Parent = wrap
+        Instance.new("UICorner", header).CornerRadius = UDim.new(0, 6)
+
+        local listFrame = Instance.new("Frame")
+        listFrame.Size = UDim2.new(1, -8, 0, #options * 28 + 4)
+        listFrame.Position = UDim2.fromOffset(4, 34)
+        listFrame.BackgroundTransparency = 1
+        listFrame.Parent = wrap
+
+        local listLayout = Instance.new("UIListLayout")
+        listLayout.Padding = UDim.new(0, 2)
+        listLayout.Parent = listFrame
+
+        local expanded = false
+        local optionButtons = {}
+
+        local function refreshHeader()
+            local curId = getCurrentId()
+            local curLabel = tostring(curId)
+            for _, opt in ipairs(options) do
+                if opt.Id == curId then
+                    curLabel = opt.Label
+                    break
+                end
+            end
+            header.Text = string.format("%s: %s  %s", label, curLabel, expanded and "▲" or "▼")
+            for id, b in pairs(optionButtons) do
+                b.BackgroundColor3 = (id == curId) and Color3.fromRGB(48, 170, 115) or Color3.fromRGB(26, 30, 39)
+            end
+        end
+
+        for _, opt in ipairs(options) do
+            local optBtn = Instance.new("TextButton")
+            optBtn.Size = UDim2.new(1, 0, 0, 26)
+            optBtn.BorderSizePixel = 0
+            optBtn.Font = Enum.Font.Gotham
+            optBtn.TextSize = 11
+            optBtn.TextColor3 = Color3.fromRGB(235, 240, 245)
+            optBtn.Text = opt.Label
+            optBtn.Parent = listFrame
+            Instance.new("UICorner", optBtn).CornerRadius = UDim.new(0, 5)
+            optionButtons[opt.Id] = optBtn
+
+            optBtn.MouseButton1Click:Connect(function()
+                onSelect(opt.Id, opt.Label)
+                expanded = false
+                wrap.Size = UDim2.new(1, -6, 0, 32)
+                refreshHeader()
+            end)
+        end
+
+        header.MouseButton1Click:Connect(function()
+            expanded = not expanded
+            wrap.Size = UDim2.new(1, -6, 0, expanded and (36 + #options * 28 + 4) or 32)
+            refreshHeader()
+        end)
+
+        refreshHeader()
+        return wrap
+    end
+
     -- Create 5 Tabs
     local pageFish = createTab("Fish", "🎣 ประมง")
     local pageOrchard = createTab("Orchard", "🌴 สวน & ยาง")
@@ -1170,31 +1366,35 @@ local function main()
 
     -- Tab 1: Fishing
     addToggle(pageFish, "ออโต้ตกปลา (ReelSim Replay)", "AutoFish")
-    local fishZoneBtn
-    local function getZoneLabel(zId)
+    local zoneOptions = {}
+    for _, zId in ipairs(Helpers.FishZoneOrder) do
         local info = Helpers.FishZones[zId]
-        return info and info.Label or tostring(zId)
+        table.insert(zoneOptions, { Id = zId, Label = info and info.Label or zId })
     end
-    fishZoneBtn = addButton(pageFish, "เขตตกปลา: " .. getZoneLabel(Config.FishZone), function()
-        local idx = table.find(Helpers.FishZoneOrder, Config.FishZone) or 1
-        local nextIdx = (idx % #Helpers.FishZoneOrder) + 1
-        Config.FishZone = Helpers.FishZoneOrder[nextIdx]
-        fishZoneBtn.Text = "เขตตกปลา: " .. getZoneLabel(Config.FishZone)
+    addDropdown(pageFish, "เขตตกปลา", zoneOptions, function()
+        return Config.FishZone
+    end, function(newId, newLabel)
+        Config.FishZone = newId
         Core.SaveConfig()
-        Core.Log("เปลี่ยนเขตตกปลา -> " .. getZoneLabel(Config.FishZone))
+        Core.Log("เลือกเขตตกปลา -> " .. tostring(newLabel))
     end)
     addToggle(pageFish, "หน่วงเวลาเย่อแบบสมจริง (กันแบน)", "LegitReelDelay")
     addToggle(pageFish, "เก็บปลาลงถังอัตโนมัติ (FishBucket)", "AutoPutBucket")
-    addToggle(pageFish, "ขายปลาอัตโนมัติ (SellLoad / TrapSell)", "AutoSellFish")
+    addToggle(pageFish, "ขายปลาอัตโนมัติ (Bucket / SellLoad)", "AutoSellFish")
     local illegalBtn
     illegalBtn = addButton(pageFish, "ปลาผิดกฎหมาย: " .. tostring(Config.IllegalMode), function()
         Config.IllegalMode = (Config.IllegalMode == "Release") and "Keep" or "Release"
         illegalBtn.Text = "ปลาผิดกฎหมาย: " .. tostring(Config.IllegalMode)
         Core.SaveConfig()
     end)
-    addButton(pageFish, "ขายปลาในถัง/เรือทันที (SellLoad)", function()
-        local ok, res = Net.Invoke("SellLoad")
-        Core.Log("SellLoad -> " .. tostring(ok and type(res) == "table" and res.ok or res))
+    addButton(pageFish, "ขายปลาในถัง/เรือทันที (ตลาดปลา)", function()
+        if Core.Busy then
+            Core.Log("ระบบกำลังทำงานอื่นอยู่ รอสักครู่")
+            return
+        end
+        Core.Busy = true
+        pcall(function() Helpers.SellAllFish(true) end)
+        Core.Busy = false
     end)
     addButton(pageFish, "ขายปูในถุงทันที (TrapSellBag)", function()
         local ok, res = Net.Invoke("TrapSellBag")
