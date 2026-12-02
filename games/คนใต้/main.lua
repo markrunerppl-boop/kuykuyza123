@@ -629,30 +629,46 @@ local function main()
             task.wait(0.25)
         end
 
-        -- 2. ยกลังปลาจากเรือเมื่อเรือจอดใกล้ร้านแล้ว
+        -- 2. ยกลังปลาจากเรือเมื่อเรือจอดใกล้ร้านแล้ว (หยุดความเร็วเรือ + ลองซ้ำหาก TOO_FAR/TOO_FAST)
         crateBefore, _, boat = Helpers.GetBoatCrateCount()
         carryingCrate = LocalPlayer:GetAttribute("Carrying") == "FishCrate" or LocalPlayer:GetAttribute("CrateInArms") == true
         if boat and crateBefore > 0 and not carryingCrate then
-            local crateObj = boat:FindFirstChild("BoatCrate") or boat:FindFirstChild("BoatCrate1")
-            local crateIndex = (crateObj and tonumber(crateObj:GetAttribute("CrateIndex"))) or 1
-            local cratePos = (crateObj and crateObj:IsA("PVInstance")) and crateObj:GetPivot().Position or boat:GetPivot().Position
-
             pcall(function() hum:UnequipTools() end)
             task.wait(0.15)
-
-            Core.SetStatus("กำลังยกลังปลาจากเรือ...")
-            if (hrp.Position - cratePos).Magnitude > 8 then
-                Helpers.SafeTeleport(cratePos + Vector3.new(0, 2.5, 0))
-                task.wait(0.3)
+            for _, part in ipairs(boat:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    part.AssemblyLinearVelocity = Vector3.zero
+                    part.AssemblyAngularVelocity = Vector3.zero
+                end
             end
 
-            local okLift, resLift = Net.Invoke("BoatCrate", "Lift", crateIndex)
-            task.wait(0.45)
-            carryingCrate = LocalPlayer:GetAttribute("Carrying") == "FishCrate" or (tonumber(LocalPlayer:GetAttribute("CrateFromBoat")) or 0) > 0
-            if (okLift and type(resLift) == "table" and resLift.ok) or carryingCrate then
-                Core.Log(string.format("ยกลังปลาจากเรือสำเร็จ (%d ตัว)", crateBefore))
-            else
-                Core.Log("ยกลังปลาจากเรือไม่สำเร็จ: " .. tostring(type(resLift) == "table" and (resLift.key or resLift.err) or resLift))
+            local crateObj = boat:FindFirstChild("BoatCrate") or boat:FindFirstChild("BoatCrate1")
+            local crateIndex = (crateObj and tonumber(crateObj:GetAttribute("CrateIndex"))) or 1
+            Core.SetStatus("กำลังยกลังปลาจากเรือ...")
+
+            for liftTry = 1, 3 do
+                if not Core.Alive then break end
+                local curCratePos = (crateObj and crateObj:IsA("PVInstance")) and crateObj:GetPivot().Position or boat:GetPivot().Position
+                if (hrp.Position - curCratePos).Magnitude > 5 or liftTry > 1 then
+                    Helpers.SafeTeleport(curCratePos + Vector3.new(0, 2.0, 0))
+                    task.wait(0.35)
+                end
+
+                local okLift, resLift = Net.Invoke("BoatCrate", "Lift", crateIndex)
+                task.wait(0.45)
+                carryingCrate = LocalPlayer:GetAttribute("Carrying") == "FishCrate" or (tonumber(LocalPlayer:GetAttribute("CrateFromBoat")) or 0) > 0
+                if (okLift and type(resLift) == "table" and resLift.ok) or carryingCrate then
+                    Core.Log(string.format("ยกลังปลาจากเรือสำเร็จ (%d ตัว)", crateBefore))
+                    break
+                end
+
+                local errKey = type(resLift) == "table" and (resLift.key or resLift.err) or resLift
+                Core.Log(string.format("ยกลังปลาจากเรือไม่สำเร็จ (รอบ %d): %s", liftTry, tostring(errKey)))
+                if tostring(errKey) == "TOO_FAST" then
+                    task.wait(1.6)
+                else
+                    task.wait(0.4)
+                end
             end
         end
 
@@ -665,13 +681,13 @@ local function main()
         end
 
         if didTeleport then
-            Core.SetStatus("รอระบบร้านพร้อมขาย (3.2s)...")
+            Core.SetStatus("รอระบบร้านพร้อมขาย (3.8s)...")
             local tGate = os.clock()
-            while Core.Alive and (os.clock() - tGate) < 3.2 do
+            while Core.Alive and (os.clock() - tGate) < 3.8 do
                 task.wait(0.1)
             end
         else
-            task.wait(0.35)
+            task.wait(0.4)
         end
 
         -- 4. ยิงคำสั่งขายและรับเงิน พร้อมตรวจซ้ำจนสำเร็จ (สูงสุด 3 รอบ)
@@ -701,7 +717,11 @@ local function main()
                         Stats.FishSold = Stats.FishSold + #fishIds
                         Core.Log(string.format("ขายปลาทั้งหมดที่ร้านสำเร็จ (%d ตัว)", #fishIds))
                     else
-                        Core.Log("FishFlow SellAll ไม่ผ่าน: " .. tostring(type(resAll) == "table" and (resAll.key or resAll.err) or resAll))
+                        local errAll = type(resAll) == "table" and (resAll.key or resAll.err) or resAll
+                        Core.Log("FishFlow SellAll ไม่ผ่าน: " .. tostring(errAll))
+                        if tostring(errAll) == "TOO_FAST" then
+                            task.wait(1.5)
+                        end
                     end
                 end
             else
