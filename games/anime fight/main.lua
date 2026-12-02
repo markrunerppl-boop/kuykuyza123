@@ -3707,8 +3707,9 @@ local function main()
 						revive = txtL:find("revives once", 1, true) ~= nil,
 						sunder = fx.Sunder ~= nil or txtL:find("sunder", 1, true) ~= nil,
 						crit = fx.Crit ~= nil or txtL:find("crit chance", 1, true) ~= nil,
-						teamAura = (fx.SpeedAura ~= nil or fx.DamageAura ~= nil or txtL:find("all allies", 1, true) ~= nil),
-						speedAura = fx.SpeedAura ~= nil or txtL:find("all allies gain +", 1, true) ~= nil,
+						teamAura = (fx.SpeedAura ~= nil or fx.DamageAura ~= nil or fx.ManaAura ~= nil or txtL:find("all allies", 1, true) ~= nil),
+						speedAura = fx.SpeedAura ~= nil or (txtL:find("all allies", 1, true) ~= nil and txtL:find("attack speed", 1, true) ~= nil),
+						manaAura = fx.ManaAura ~= nil or (txtL:find("all allies gain", 1, true) ~= nil and txtL:find("mana gain", 1, true) ~= nil),
 						arrowOfHope = fx.ArrowOfHope ~= nil or txtL:find("arrow of hope", 1, true) ~= nil,
 						ramp = fx.Ramp ~= nil or txtL:find("every second in a fight", 1, true) ~= nil,
 						dodge = txtL:find("dodge", 1, true) ~= nil,
@@ -4047,7 +4048,7 @@ local function main()
 							sc += 11500
 						end
 					elseif stratId == "ManaBurst" then
-						if f.manaGain and f.teamAura then sc += 17000
+						if not teamHas.ponzuHat and f.manaAura then sc += 17000
 						elseif f.manaGain then sc += 16000
 						elseif f.manaAfterSkill then sc += 15000
 						elseif f.speedAura and f.teamAura then sc += 12000 end
@@ -4056,6 +4057,12 @@ local function main()
 						if f.speedAura and f.teamAura then sc += 17000
 						elseif f.aspdBoost then sc += 15500
 						elseif f.teamAura then sc += 11000 end
+						if c.ps == "DamagePct" or c.ps == "ManaGain" then sc += c.pv * 55 end
+					elseif stratId == "CritStack" then
+						if f.speedAura and f.crit then sc += 17500
+						elseif f.speedAura and f.teamAura then sc += 15500
+						elseif f.crit then sc += 13000
+						elseif f.teamAura then sc += 9500 end
 						if c.ps == "DamagePct" or c.ps == "ManaGain" then sc += c.pv * 55 end
 					elseif stratId == "SkillSpamCC" then
 						if entry.isHealer and f.healBoost then
@@ -4069,7 +4076,7 @@ local function main()
 						end
 						if c.ps == "ManaGain" then sc += c.pv * 80 end
 					else
-						if stratId == "Wave30Push" and not teamHas.ponzuHat and f.manaGain and f.teamAura then
+						if stratId == "Wave30Push" and not teamHas.ponzuHat and f.manaAura then
 							sc += 16500
 						elseif stratId == "Wave30Push" and teamHas.leorioCount < 2 and f.healBoost then
 							sc += 15500
@@ -4141,6 +4148,11 @@ local function main()
 						elseif f.dodge then sc += 12500
 						elseif f.shield then sc += 10000 end
 						if c.ps == "Dodge" or c.ps == "HealthPct" or c.ps == "Armor" then sc += c.pv * 55 end
+					elseif stratId == "CritStack" then
+						if f.ramp and f.dodge then sc += 17500
+						elseif f.dodge then sc += 12500
+						elseif f.shield then sc += 9500 end
+						if c.ps == "Dodge" or c.ps == "HealthPct" or c.ps == "Armor" then sc += c.pv * 55 end
 					elseif stratId == "SkillSpamCC" then
 						if f.manaVeil or f.shield then
 							sc += 13500
@@ -4180,7 +4192,7 @@ local function main()
 					if best.flags.antiHeal50 then teamHas.antiHeal50 = true end
 					if best.flags.arrowOfHope then teamHas.roseprism = true end
 					if best.flags.sunder then teamHas.sunderCount += 1 end
-					if best.flags.manaGain and best.flags.teamAura then teamHas.ponzuHat = true end
+					if best.flags.manaAura then teamHas.ponzuHat = true end
 					if best.flags.healBoost then teamHas.leorioCount += 1 end
 					if best.def and best.def.Id == "Psyger0WhiteArmor" then teamHas.psygerArmor = true end
 				end
