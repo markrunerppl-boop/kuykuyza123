@@ -50,3 +50,9 @@
 | ร้านปลา ท่าเรือ 2 | `Workspace.RoleNPCs.NPC_fish_buyer#2.HumanoidRootPart.ShopPrompt` | `(397.35, 6.19, -23.55)` | `9` studs |
 | จุด Anchor ตลาดปลา | `Workspace.Map.Village.FishMarket.Anchor.SellPoint` | `(-15.40, 3.00, -27.40)` | - |
 | จุด Anchor เรือตลาดปลา | `Workspace.Map.Village.FishMarket.Anchor.BoatSellPoint` | `(-39.60, 3.00, -30.00)` | - |
+
+---
+
+## 4. ข้อจำกัดระบบป้องกัน (`ReplicatedStorage.Shared.Config.Shield`)
+- **`GATE = true`, `GATE_SECONDS = 3`**: หลังวาร์ปหรือเปลี่ยนตำแหน่ง ระบบจะบล็อก `FishFlow`, `CounterSale`, `FishBucket`, `SellFish`, `TrapSellBag`, `BoatCrate` เป็นเวลา `3` วินาที (ต้องรอ `>= 3.2s` หลังวาร์ปถึงร้านก่อนยิง Remote ขาย)
+- **`CounterSale`**: ใน `MarketCounter` หน่วงเวลา `0.8s` ระหว่าง `"Start"` และ `"Confirm"`

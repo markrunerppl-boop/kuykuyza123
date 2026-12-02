@@ -607,7 +607,7 @@ local function main()
             end
 
             local okLift, resLift = Net.Invoke("BoatCrate", "Lift", crateIndex)
-            task.wait(0.25)
+            task.wait(0.45)
             carryingCrate = LocalPlayer:GetAttribute("Carrying") == "FishCrate" or (tonumber(LocalPlayer:GetAttribute("CrateFromBoat")) or 0) > 0
             if (okLift and type(resLift) == "table" and resLift.ok) or carryingCrate then
                 Core.Log(string.format("ยกลังปลาจากเรือสำเร็จ (%d ตัว)", crateBefore))
@@ -634,9 +634,21 @@ local function main()
             end
         end
 
+        local didTeleport = false
         if forceMarket or (hrp.Position - marketPos).Magnitude > 8 then
             Core.SetStatus("กำลังแบกปลาไปขายที่ร้าน...")
             Helpers.SafeTeleport(marketPos)
+            didTeleport = true
+        end
+
+        -- รอให้พ้น Shield.GATE_SECONDS (3 วินาที) หลังวาร์ปถึงร้าน
+        if didTeleport then
+            Core.SetStatus("รอระบบร้านพร้อมขาย (3.2s)...")
+            local tGate = os.clock()
+            while Core.Alive and (os.clock() - tGate) < 3.2 do
+                task.wait(0.1)
+            end
+        else
             task.wait(0.35)
         end
 
@@ -664,8 +676,12 @@ local function main()
                     soldAny = true
                     Stats.FishSold = Stats.FishSold + #fishIds
                     Core.Log(string.format("ขายปลาทั้งหมดที่ร้านสำเร็จ (%d ตัว)", #fishIds))
+                else
+                    Core.Log("FishFlow SellAll ไม่ผ่าน: " .. tostring(type(resAll) == "table" and (resAll.key or resAll.err) or resAll))
                 end
             end
+        else
+            Core.Log("FishFlow SellQuote ไม่ผ่าน: " .. tostring(type(resQ) == "table" and (resQ.key or resQ.err) or resQ))
         end
 
         -- 2. Fallback กรณี FishFlow ไม่ทำงานหรือยังมีของค้าง
@@ -673,13 +689,17 @@ local function main()
             local mode = (tonumber(LocalPlayer:GetAttribute("CrateFromBoat")) or 0) > 0 and "boat" or nil
             local okS, resS = Net.Invoke("CounterSale", "Start", mode)
             if okS and type(resS) == "table" and resS.ok then
-                task.wait(0.2)
+                task.wait(0.9)
                 local okC, resC = Net.Invoke("CounterSale", "Confirm")
                 if okC and type(resC) == "table" and resC.ok then
                     soldAny = true
                     Stats.FishSold = Stats.FishSold + math.max(crateBefore, 1)
                     Core.Log("ขายปลาในลังที่แบกสำเร็จ (CounterSale)")
+                else
+                    Core.Log("CounterSale Confirm ไม่ผ่าน: " .. tostring(type(resC) == "table" and (resC.key or resC.err) or resC))
                 end
+            else
+                Core.Log("CounterSale Start ไม่ผ่าน: " .. tostring(type(resS) == "table" and (resS.key or resS.err) or resS))
             end
         end
 
@@ -690,6 +710,8 @@ local function main()
                 soldAny = true
                 Stats.FishSold = Stats.FishSold + bNow
                 Core.Log("ขายปลาในถังสำเร็จ (FishBucket Sell)")
+            else
+                Core.Log("FishBucket Sell ไม่ผ่าน: " .. tostring(type(resB) == "table" and (resB.key or resB.err) or resB))
             end
         end
 
