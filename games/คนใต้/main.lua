@@ -39,6 +39,7 @@ local function main()
     local Config = {
         -- Fishing
         AutoFish = false,
+        FishZone = "OpenSea", -- "Current" | "OpenSea" | "Mangrove" | "RockIsland" | "Illegal" | "DeepSea" | "FarDeep"
         LegitReelDelay = true,
         CastPower = 0.85,
         AutoPutBucket = true,
@@ -377,6 +378,211 @@ local function main()
         end)
     end
 
+    -- Fishing Zones & Auto-Sail Helpers
+    Helpers.FishZoneOrder = { "Current", "OpenSea", "Mangrove", "RockIsland", "Illegal", "DeepSea", "FarDeep" }
+    Helpers.FishZones = {
+        Current = { Label = "อยู่ที่เดิม (Current)", NeedsBoat = 0 },
+        OpenSea = { Label = "ทะเลเปิด (OpenSea)", NeedsBoat = 0, Pos = Vector3.new(-200, 5, -450) },
+        Mangrove = { Label = "ป่าชายเลน (Mangrove)", NeedsBoat = 1, Pos = Vector3.new(-700, 5, 760) },
+        RockIsland = { Label = "เกาะหิน (RockIsland)", NeedsBoat = 1, Pos = Vector3.new(230, 5, -760) },
+        Illegal = { Label = "น่านน้ำหวงห้าม (Illegal)", NeedsBoat = 1, Pos = Vector3.new(-520, 5, -620) },
+        DeepSea = { Label = "ทะเลลึก (DeepSea)", NeedsBoat = 2, Pos = Vector3.new(220, 5, -1650) },
+        FarDeep = { Label = "ทะเลลึกไกล (FarDeep)", NeedsBoat = 3, Pos = Vector3.new(220, 5, -1950) },
+    }
+
+    function Helpers.GetZoneTargetPos(zoneId)
+        local info = Helpers.FishZones[zoneId]
+        if not info then return nil, nil end
+        if zoneId == "RockIsland" then
+            local pt = Workspace:FindFirstChild("LabelPoint_RockIsland", true)
+            if pt and pt:IsA("BasePart") then
+                return Vector3.new(pt.Position.X, 5, pt.Position.Z), info
+            end
+        elseif zoneId == "Illegal" then
+            local part = Workspace:FindFirstChild("Zone_Illegal", true)
+            if part and part:IsA("BasePart") then
+                return Vector3.new(part.Position.X, 5, part.Position.Z), info
+            end
+        end
+        return info.Pos, info
+    end
+
+    function Helpers.IsInFishingZone(pos, zoneId)
+        if zoneId == "Current" or not Helpers.FishZones[zoneId] then
+            return true
+        end
+        if typeof(pos) ~= "Vector3" then return false end
+        local dxC = pos.X - 220
+        local dzC = pos.Z - 1700
+        local distCircle = math.sqrt(dxC * dxC + dzC * dzC)
+        if zoneId == "FarDeep" then
+            return distCircle > 3460
+        elseif zoneId == "DeepSea" then
+            return distCircle > 3210 and distCircle <= 3440
+        elseif zoneId == "OpenSea" then
+            local rockPos = Helpers.GetZoneTargetPos("RockIsland") or Vector3.new(230, 5, -760)
+            local distRock = (Vector2.new(pos.X, pos.Z) - Vector2.new(rockPos.X, rockPos.Z)).Magnitude
+            return pos.Z <= -280 and distCircle <= 3180 and distRock > 190
+        end
+        local targetPos = Helpers.GetZoneTargetPos(zoneId)
+        if not targetPos then return true end
+        local distXZ = (Vector2.new(pos.X, pos.Z) - Vector2.new(targetPos.X, targetPos.Z)).Magnitude
+        return distXZ <= 110
+    end
+
+    function Helpers.GetMyBoat()
+        local vehicles = Workspace:FindFirstChild("Vehicles")
+        if not vehicles then return nil end
+        local direct = vehicles:FindFirstChild("Boat_" .. tostring(LocalPlayer.UserId))
+        if direct and direct:IsA("Model") then
+            return direct
+        end
+        for _, v in ipairs(vehicles:GetChildren()) do
+            if v:IsA("Model") and v:GetAttribute("OwnerUserId") == LocalPlayer.UserId then
+                local vType = tostring(v:GetAttribute("VehicleType") or "")
+                if vType ~= "Motorbike" and v:FindFirstChild("DriverSeat", true) then
+                    return v
+                end
+            end
+        end
+        return nil
+    end
+
+    function Helpers.SailToFishingZone(zoneId)
+        if zoneId == "Current" or not Helpers.FishZones[zoneId] then
+            return true
+        end
+        local _, hrp, hum = Helpers.GetRoot()
+        if not hrp or not hum or hum.Health <= 0 then return false end
+
+        local targetPos, info = Helpers.GetZoneTargetPos(zoneId)
+        if not targetPos or not info then return true end
+
+        if Helpers.IsInFishingZone(hrp.Position, zoneId) then
+            if hum.SeatPart and hum.SeatPart:IsA("VehicleSeat") then
+                local seatBoat = hum.SeatPart:FindFirstAncestorOfClass("Model")
+                pcall(function() hum.Sit = false end)
+                task.wait(0.25)
+                if seatBoat then
+                    local deckY = tonumber(seatBoat:GetAttribute("DeckHeight")) or 1.3
+                    Helpers.SafeTeleport(seatBoat:GetPivot().Position + Vector3.new(0, deckY + 3.2, 0))
+                end
+            end
+            return true
+        end
+
+        local boat = Helpers.GetMyBoat()
+        if not boat then
+            Core.SetStatus("กำลังเรียกเรือ (CallBoat)...")
+            Net.Invoke("CallBoat")
+            local tWait = os.clock()
+            while Core.Alive and Config.AutoFish and not boat and (os.clock() - tWait) < 3.5 do
+                task.wait(0.25)
+                boat = Helpers.GetMyBoat()
+            end
+        end
+        if not boat then
+            Core.Log("ไม่พบเรือของคุณ กรุณาเรียกเรือหรือตรวจอู่เรือ")
+            return false
+        end
+
+        local boatLv = tonumber(boat:GetAttribute("BoatLevel")) or 1
+        if info.NeedsBoat > boatLv then
+            Core.Log(string.format("เรือ Lv.%d ไม่พอสำหรับ %s (ต้องการ Lv.%d)", boatLv, info.Label, info.NeedsBoat))
+            return false
+        end
+
+        local driverSeat = boat:FindFirstChild("DriverSeat", true)
+        local boatRoot = boat.PrimaryPart or boat:FindFirstChild("Root") or driverSeat
+        if not driverSeat or not boatRoot then
+            Core.Log("ไม่พบที่นั่งคนขับเรือ (DriverSeat)")
+            return false
+        end
+
+        if hum.SeatPart ~= driverSeat then
+            Core.SetStatus("กำลังขึ้นเรือ...")
+            Helpers.SafeTeleport(driverSeat.Position + Vector3.new(0, 3.5, 0))
+            task.wait(0.25)
+            Net.Invoke("VehicleMount", driverSeat, "Drive")
+            local tMount = os.clock()
+            while Core.Alive and Config.AutoFish and hum.SeatPart ~= driverSeat and (os.clock() - tMount) < 2.2 do
+                task.wait(0.1)
+            end
+            if hum.SeatPart ~= driverSeat and type(fireproximityprompt) == "function" then
+                local prompt = driverSeat:FindFirstChild("VehicleMountPrompt")
+                if prompt and prompt:IsA("ProximityPrompt") then
+                    pcall(fireproximityprompt, prompt)
+                    task.wait(0.6)
+                end
+            end
+            if hum.SeatPart ~= driverSeat then
+                Core.Log("ขึ้นขับเรือไม่สำเร็จ")
+                return false
+            end
+        end
+
+        if boat:GetAttribute("MooredAt") ~= nil and type(fireproximityprompt) == "function" then
+            local untieAtt = boat:FindFirstChild("UntiePrompt", true)
+            local untiePrompt = untieAtt and untieAtt:FindFirstChildOfClass("ProximityPrompt")
+            if untiePrompt then
+                pcall(fireproximityprompt, untiePrompt)
+                task.wait(0.2)
+            end
+        end
+
+        Core.SetStatus("กำลังขับเรือไป " .. info.Label .. "...")
+        local sailStart = os.clock()
+        local lastStream = 0
+        while Core.Alive and Config.AutoFish and boat.Parent and boatRoot.Parent and hum.Health > 0 and (os.clock() - sailStart) < 45 do
+            local cur = boat:GetPivot().Position
+            local dx = targetPos.X - cur.X
+            local dz = targetPos.Z - cur.Z
+            local dist = math.sqrt(dx * dx + dz * dz)
+            if dist <= 35 or Helpers.IsInFishingZone(cur, zoneId) then
+                break
+            end
+            if dist > 400 and (os.clock() - lastStream) > 2.5 then
+                lastStream = os.clock()
+                pcall(function()
+                    LocalPlayer:RequestStreamAroundAsync(targetPos, 1.0)
+                end)
+            end
+            local dt = task.wait(0.05)
+            local stepDist = math.min(dist, 120 * dt)
+            local nx = cur.X + (dx / dist) * stepDist
+            local nz = cur.Z + (dz / dist) * stepDist
+            local ny = math.max(cur.Y, 0.5)
+            local lookCf = CFrame.lookAt(Vector3.new(nx, ny, nz), Vector3.new(nx + dx, ny, nz + dz))
+            pcall(function()
+                boat:PivotTo(lookCf)
+                boatRoot.AssemblyLinearVelocity = Vector3.zero
+                boatRoot.AssemblyAngularVelocity = Vector3.zero
+            end)
+        end
+
+        if not boat or not boat.Parent then
+            return false
+        end
+        pcall(function()
+            if boatRoot and boatRoot.Parent then
+                boatRoot.AssemblyLinearVelocity = Vector3.zero
+                boatRoot.AssemblyAngularVelocity = Vector3.zero
+            end
+        end)
+        pcall(function() hum.Sit = false end)
+        task.wait(0.3)
+
+        local deckY = tonumber(boat:GetAttribute("DeckHeight")) or 1.3
+        Helpers.SafeTeleport(boat:GetPivot().Position + Vector3.new(0, deckY + 3.2, 0))
+        task.wait(0.25)
+
+        if Helpers.IsInFishingZone(boat:GetPivot().Position, zoneId) then
+            Core.Log("ขับเรือถึงเขต " .. info.Label .. " พร้อมตกปลา")
+            return true
+        end
+        return false
+    end
+
     -- Deterministic ReelSim Replay Solver (Zero-Guess)
     function Helpers.SolveReelSim(params)
         if type(params) ~= "table" then
@@ -462,6 +668,13 @@ local function main()
 
         Core.Busy = true
         local okRun, errRun = pcall(function()
+            if Config.FishZone and Config.FishZone ~= "Current" then
+                if not Helpers.SailToFishingZone(Config.FishZone) then
+                    task.wait(1.5)
+                    return
+                end
+            end
+
             Helpers.EquipFishingRod()
             Loops.BiteReceived = false
             Loops.CastEnded = false
@@ -957,6 +1170,19 @@ local function main()
 
     -- Tab 1: Fishing
     addToggle(pageFish, "ออโต้ตกปลา (ReelSim Replay)", "AutoFish")
+    local fishZoneBtn
+    local function getZoneLabel(zId)
+        local info = Helpers.FishZones[zId]
+        return info and info.Label or tostring(zId)
+    end
+    fishZoneBtn = addButton(pageFish, "เขตตกปลา: " .. getZoneLabel(Config.FishZone), function()
+        local idx = table.find(Helpers.FishZoneOrder, Config.FishZone) or 1
+        local nextIdx = (idx % #Helpers.FishZoneOrder) + 1
+        Config.FishZone = Helpers.FishZoneOrder[nextIdx]
+        fishZoneBtn.Text = "เขตตกปลา: " .. getZoneLabel(Config.FishZone)
+        Core.SaveConfig()
+        Core.Log("เปลี่ยนเขตตกปลา -> " .. getZoneLabel(Config.FishZone))
+    end)
     addToggle(pageFish, "หน่วงเวลาเย่อแบบสมจริง (กันแบน)", "LegitReelDelay")
     addToggle(pageFish, "เก็บปลาลงถังอัตโนมัติ (FishBucket)", "AutoPutBucket")
     addToggle(pageFish, "ขายปลาอัตโนมัติ (SellLoad / TrapSell)", "AutoSellFish")
