@@ -586,12 +586,52 @@ local function main()
             return false
         end
 
+        -- หาตำแหน่งจอดเรือ (BoatSellPoint) และ NPC ร้านขายปลา (NPC_fish_buyer)
+        local boatDockPos = Vector3.new(-39.6, 3.0, -30.0)
+        local marketPos = Vector3.new(-20.65, 6.19, -28.55)
+        local map = Workspace:FindFirstChild("Map")
+        local village = map and map:FindFirstChild("Village")
+        local fm = village and village:FindFirstChild("FishMarket")
+        local anchor = fm and fm:FindFirstChild("Anchor")
+        local bsp = anchor and anchor:FindFirstChild("BoatSellPoint")
+        if bsp and bsp:IsA("Attachment") then
+            boatDockPos = bsp.WorldPosition
+        end
+        local roleNPCs = Workspace:FindFirstChild("RoleNPCs")
+        local npcMain = roleNPCs and roleNPCs:FindFirstChild("NPC_fish_buyer")
+        local npcRoot = npcMain and npcMain:FindFirstChild("HumanoidRootPart")
+        if npcRoot and npcRoot:IsA("BasePart") then
+            marketPos = npcRoot.Position + Vector3.new(0, 0.5, 3)
+        end
+
+        -- 1. ขับเรือมาจอดใกล้ร้านค้าก่อน (หากมีเรือและยังอยู่ห่างจากร้าน)
+        if boat and not carryingCrate then
+            local boatPos = boat:GetPivot().Position
+            local dx = boatDockPos.X - boatPos.X
+            local dz = boatDockPos.Z - boatPos.Z
+            local distBoat = math.sqrt(dx * dx + dz * dz)
+            if distBoat > 45 then
+                local sailed = Helpers.SailBoatToPos(boatDockPos, "ตลาดปลา (FishMarket)", 20, function()
+                    return Core.Alive
+                end)
+                if not sailed then
+                    Core.Log("ขับเรือไปใกล้ตลาดปลาไม่สำเร็จ ยกเลิกการขายรอบนี้")
+                    return false
+                end
+                task.wait(0.3)
+            end
+        end
+
+        char, hrp, hum = Helpers.GetRoot()
+        if not char or not hrp or not hum or hum.Health <= 0 then return false end
         if hum.SeatPart then
             pcall(function() hum.Sit = false end)
             task.wait(0.25)
         end
 
-        -- ยกลังปลาจากเรือมาก่อนถ้าเรือมีปลาและยังไม่ได้แบก
+        -- 2. ยกลังปลาจากเรือเมื่อเรือจอดใกล้ร้านแล้ว
+        crateBefore, _, boat = Helpers.GetBoatCrateCount()
+        carryingCrate = LocalPlayer:GetAttribute("Carrying") == "FishCrate" or LocalPlayer:GetAttribute("CrateInArms") == true
         if boat and crateBefore > 0 and not carryingCrate then
             local crateObj = boat:FindFirstChild("BoatCrate") or boat:FindFirstChild("BoatCrate1")
             local crateIndex = (crateObj and tonumber(crateObj:GetAttribute("CrateIndex"))) or 1
@@ -600,7 +640,7 @@ local function main()
             pcall(function() hum:UnequipTools() end)
             task.wait(0.15)
 
-            Core.SetStatus("กำลังไปยกลังปลาจากเรือ...")
+            Core.SetStatus("กำลังยกลังปลาจากเรือ...")
             if (hrp.Position - cratePos).Magnitude > 8 then
                 Helpers.SafeTeleport(cratePos + Vector3.new(0, 2.5, 0))
                 task.wait(0.3)
@@ -616,32 +656,14 @@ local function main()
             end
         end
 
-        -- หาตำแหน่ง NPC ร้านขายปลาที่ใกล้ที่สุด
-        local marketPos = Vector3.new(-20.65, 6.19, -28.55)
-        local roleNPCs = Workspace:FindFirstChild("RoleNPCs")
-        if roleNPCs then
-            local bestDist = math.huge
-            for _, npcName in ipairs({ "NPC_fish_buyer", "NPC_fish_buyer#2" }) do
-                local npc = roleNPCs:FindFirstChild(npcName)
-                local npcRoot = npc and npc:FindFirstChild("HumanoidRootPart")
-                if npcRoot and npcRoot:IsA("BasePart") then
-                    local d = (hrp.Position - npcRoot.Position).Magnitude
-                    if d < bestDist then
-                        bestDist = d
-                        marketPos = npcRoot.Position + Vector3.new(0, 0.5, 3)
-                    end
-                end
-            end
-        end
-
+        -- 3. ขึ้นท่าไปหน้าร้าน NPC_fish_buyer (ระยะสั้น) และรอพ้น Shield.GATE_SECONDS
         local didTeleport = false
         if forceMarket or (hrp.Position - marketPos).Magnitude > 8 then
-            Core.SetStatus("กำลังแบกปลาไปขายที่ร้าน...")
+            Core.SetStatus("กำลังแบกลังปลาไปหน้าร้าน...")
             Helpers.SafeTeleport(marketPos)
             didTeleport = true
         end
 
-        -- รอให้พ้น Shield.GATE_SECONDS (3 วินาที) หลังวาร์ปถึงร้าน
         if didTeleport then
             Core.SetStatus("รอระบบร้านพร้อมขาย (3.2s)...")
             local tGate = os.clock()
@@ -652,98 +674,113 @@ local function main()
             task.wait(0.35)
         end
 
+        -- 4. ยิงคำสั่งขายและรับเงิน พร้อมตรวจซ้ำจนสำเร็จ (สูงสุด 3 รอบ)
         local soldAny = false
+        for attempt = 1, 3 do
+            if not Core.Alive then break end
 
-        -- 1. ขายรวมทั้งหมดผ่าน FishFlow (SellQuote -> SellAll)
-        local okQ, resQ = Net.Invoke("FishFlow", "SellQuote")
-        if okQ and type(resQ) == "table" and resQ.ok and type(resQ.data) == "table" and type(resQ.data.sources) == "table" then
-            local fishIds = {}
-            local crabKeys = {}
-            for _, src in ipairs(resQ.data.sources) do
-                if type(src) == "table" and type(src.items) == "table" then
-                    for _, item in ipairs(src.items) do
-                        if src.kind == "crab" and item.key ~= nil then
-                            table.insert(crabKeys, item.key)
-                        elseif item.id ~= nil then
-                            table.insert(fishIds, item.id)
+            local okQ, resQ = Net.Invoke("FishFlow", "SellQuote")
+            if okQ and type(resQ) == "table" and resQ.ok and type(resQ.data) == "table" and type(resQ.data.sources) == "table" then
+                local fishIds = {}
+                local crabKeys = {}
+                for _, src in ipairs(resQ.data.sources) do
+                    if type(src) == "table" and type(src.items) == "table" then
+                        for _, item in ipairs(src.items) do
+                            if src.kind == "crab" and item.key ~= nil then
+                                table.insert(crabKeys, item.key)
+                            elseif item.id ~= nil then
+                                table.insert(fishIds, item.id)
+                            end
                         end
                     end
                 end
-            end
-            if #fishIds > 0 or #crabKeys > 0 then
-                local okAll, resAll = Net.Invoke("FishFlow", "SellAll", fishIds, crabKeys)
-                if okAll and type(resAll) == "table" and resAll.ok then
-                    soldAny = true
-                    Stats.FishSold = Stats.FishSold + #fishIds
-                    Core.Log(string.format("ขายปลาทั้งหมดที่ร้านสำเร็จ (%d ตัว)", #fishIds))
-                else
-                    Core.Log("FishFlow SellAll ไม่ผ่าน: " .. tostring(type(resAll) == "table" and (resAll.key or resAll.err) or resAll))
-                end
-            end
-        else
-            Core.Log("FishFlow SellQuote ไม่ผ่าน: " .. tostring(type(resQ) == "table" and (resQ.key or resQ.err) or resQ))
-        end
-
-        -- 2. Fallback กรณี FishFlow ไม่ทำงานหรือยังมีของค้าง
-        if LocalPlayer:GetAttribute("CrateInArms") == true or LocalPlayer:GetAttribute("Carrying") == "FishCrate" then
-            local mode = (tonumber(LocalPlayer:GetAttribute("CrateFromBoat")) or 0) > 0 and "boat" or nil
-            local okS, resS = Net.Invoke("CounterSale", "Start", mode)
-            if okS and type(resS) == "table" and resS.ok then
-                task.wait(0.9)
-                local okC, resC = Net.Invoke("CounterSale", "Confirm")
-                if okC and type(resC) == "table" and resC.ok then
-                    soldAny = true
-                    Stats.FishSold = Stats.FishSold + math.max(crateBefore, 1)
-                    Core.Log("ขายปลาในลังที่แบกสำเร็จ (CounterSale)")
-                else
-                    Core.Log("CounterSale Confirm ไม่ผ่าน: " .. tostring(type(resC) == "table" and (resC.key or resC.err) or resC))
+                if #fishIds > 0 or #crabKeys > 0 then
+                    local okAll, resAll = Net.Invoke("FishFlow", "SellAll", fishIds, crabKeys)
+                    if okAll and type(resAll) == "table" and resAll.ok then
+                        soldAny = true
+                        Stats.FishSold = Stats.FishSold + #fishIds
+                        Core.Log(string.format("ขายปลาทั้งหมดที่ร้านสำเร็จ (%d ตัว)", #fishIds))
+                    else
+                        Core.Log("FishFlow SellAll ไม่ผ่าน: " .. tostring(type(resAll) == "table" and (resAll.key or resAll.err) or resAll))
+                    end
                 end
             else
-                Core.Log("CounterSale Start ไม่ผ่าน: " .. tostring(type(resS) == "table" and (resS.key or resS.err) or resS))
+                Core.Log("FishFlow SellQuote ไม่ผ่าน: " .. tostring(type(resQ) == "table" and (resQ.key or resQ.err) or resQ))
             end
-        end
 
-        if Helpers.GetBucketCount() > 0 then
-            local bNow = Helpers.GetBucketCount()
-            local okB, resB = Net.Invoke("FishBucket", "Sell")
-            if okB and type(resB) == "table" and resB.ok then
-                soldAny = true
-                Stats.FishSold = Stats.FishSold + bNow
-                Core.Log("ขายปลาในถังสำเร็จ (FishBucket Sell)")
-            else
-                Core.Log("FishBucket Sell ไม่ผ่าน: " .. tostring(type(resB) == "table" and (resB.key or resB.err) or resB))
-            end
-        end
-
-        char = LocalPlayer.Character
-        local held = char and char:FindFirstChild("HeldFish") or nil
-        if held then
-            local fishId = held:GetAttribute("FishId") or held:GetAttribute("Id") or held:GetAttribute("UID")
-            if not fishId then
-                local okSt, resSt = Net.Invoke("GetState")
-                if okSt and type(resSt) == "table" and type(resSt.data) == "table" and type(resSt.data.held) == "table" then
-                    fishId = resSt.data.held.id
+            if LocalPlayer:GetAttribute("CrateInArms") == true or LocalPlayer:GetAttribute("Carrying") == "FishCrate" then
+                local mode = (tonumber(LocalPlayer:GetAttribute("CrateFromBoat")) or 0) > 0 and "boat" or nil
+                local okS, resS = Net.Invoke("CounterSale", "Start", mode)
+                if okS and type(resS) == "table" and resS.ok then
+                    task.wait(0.9)
+                    local okC, resC = Net.Invoke("CounterSale", "Confirm")
+                    if okC and type(resC) == "table" and resC.ok then
+                        soldAny = true
+                        Stats.FishSold = Stats.FishSold + math.max(crateBefore, 1)
+                        Core.Log("ขายปลาในลังที่แบกสำเร็จ (CounterSale)")
+                    else
+                        Core.Log("CounterSale Confirm ไม่ผ่าน: " .. tostring(type(resC) == "table" and (resC.key or resC.err) or resC))
+                    end
+                else
+                    Core.Log("CounterSale Start ไม่ผ่าน: " .. tostring(type(resS) == "table" and (resS.key or resS.err) or resS))
                 end
             end
-            if fishId then
-                local okH, resH = Net.Invoke("SellFish", fishId)
-                if okH and type(resH) == "table" and resH.ok then
+
+            if Helpers.GetBucketCount() > 0 then
+                local bNow = Helpers.GetBucketCount()
+                local okB, resB = Net.Invoke("FishBucket", "Sell")
+                if okB and type(resB) == "table" and resB.ok then
                     soldAny = true
-                    Stats.FishSold = Stats.FishSold + 1
-                    Core.Log("ขายปลาในมือสำเร็จ (SellFish)")
+                    Stats.FishSold = Stats.FishSold + bNow
+                    Core.Log("ขายปลาในถังสำเร็จ (FishBucket Sell)")
+                else
+                    Core.Log("FishBucket Sell ไม่ผ่าน: " .. tostring(type(resB) == "table" and (resB.key or resB.err) or resB))
                 end
             end
-        end
 
-        if (tonumber(LocalPlayer:GetAttribute("CrabBagCount")) or 0) > 0 then
-            local okT, resT = Net.Invoke("TrapSellBag")
-            if okT and type(resT) == "table" and resT.ok then
-                soldAny = true
-                Core.Log("ขายปูในถุงสำเร็จ (TrapSellBag)")
+            char = LocalPlayer.Character
+            local held = char and char:FindFirstChild("HeldFish") or nil
+            if held then
+                local fishId = held:GetAttribute("FishId") or held:GetAttribute("Id") or held:GetAttribute("UID")
+                if not fishId then
+                    local okSt, resSt = Net.Invoke("GetState")
+                    if okSt and type(resSt) == "table" and type(resSt.data) == "table" and type(resSt.data.held) == "table" then
+                        fishId = resSt.data.held.id
+                    end
+                end
+                if fishId then
+                    local okH, resH = Net.Invoke("SellFish", fishId)
+                    if okH and type(resH) == "table" and resH.ok then
+                        soldAny = true
+                        Stats.FishSold = Stats.FishSold + 1
+                        Core.Log("ขายปลาในมือสำเร็จ (SellFish)")
+                    end
+                end
+            end
+
+            if (tonumber(LocalPlayer:GetAttribute("CrabBagCount")) or 0) > 0 then
+                local okT, resT = Net.Invoke("TrapSellBag")
+                if okT and type(resT) == "table" and resT.ok then
+                    soldAny = true
+                    Core.Log("ขายปูในถุงสำเร็จ (TrapSellBag)")
+                end
+            end
+
+            task.wait(0.35)
+            local remBucket = Helpers.GetBucketCount()
+            local remCrate = Helpers.GetBoatCrateCount()
+            local stillCarrying = LocalPlayer:GetAttribute("Carrying") == "FishCrate" or LocalPlayer:GetAttribute("CrateInArms") == true
+            if remBucket <= 0 and remCrate <= 0 and not stillCarrying then
+                Core.Log("ยืนยันการขายและรับเงินครบทั้งหมดแล้ว")
+                return true
+            end
+            if attempt < 3 then
+                Core.SetStatus(string.format("ยังขายไม่ครบ (ถัง %d / เรือ %d) ลองขายซ้ำรอบ %d...", remBucket, remCrate, attempt + 1))
+                task.wait(1.0)
             end
         end
 
-        return soldAny
+        return soldAny and not Helpers.IsAllFishStorageFull()
     end
 
     function Helpers.GetMyBoat()
@@ -764,49 +801,24 @@ local function main()
         return nil
     end
 
-    function Helpers.SailToFishingZone(zoneId)
-        if zoneId == "Current" or not Helpers.FishZones[zoneId] then
-            return true
-        end
+    function Helpers.SailBoatToPos(targetPos, label, stopDist, checkContinue)
         local _, hrp, hum = Helpers.GetRoot()
         if not hrp or not hum or hum.Health <= 0 then return false end
-
-        local targetPos, info = Helpers.GetZoneTargetPos(zoneId)
-        if not targetPos or not info then return true end
-
-        if Helpers.IsInFishingZone(hrp.Position, zoneId) then
-            if hum.SeatPart and hum.SeatPart:IsA("VehicleSeat") then
-                local seatPos = hum.SeatPart.Position
-                pcall(function() hum.Sit = false end)
-                local tStand = os.clock()
-                while hum.SeatPart ~= nil and (os.clock() - tStand) < 1.2 do
-                    pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)
-                    task.wait(0.1)
-                end
-                Helpers.SafeTeleport(seatPos + Vector3.new(0, 3.2, 0))
-                task.wait(0.2)
-            end
-            return true
-        end
+        local shouldContinue = checkContinue or function() return Core.Alive end
+        local arrivalDist = tonumber(stopDist) or 25
 
         local boat = Helpers.GetMyBoat()
         if not boat then
             Core.SetStatus("กำลังเรียกเรือ (CallBoat)...")
             Net.Invoke("CallBoat")
             local tWait = os.clock()
-            while Core.Alive and Config.AutoFish and not boat and (os.clock() - tWait) < 3.5 do
+            while Core.Alive and shouldContinue() and not boat and (os.clock() - tWait) < 3.5 do
                 task.wait(0.25)
                 boat = Helpers.GetMyBoat()
             end
         end
         if not boat then
             Core.Log("ไม่พบเรือของคุณ กรุณาเรียกเรือหรือตรวจอู่เรือ")
-            return false
-        end
-
-        local boatLv = tonumber(boat:GetAttribute("BoatLevel")) or 1
-        if info.NeedsBoat > boatLv then
-            Core.Log(string.format("เรือ Lv.%d ไม่พอสำหรับ %s (ต้องการ Lv.%d)", boatLv, info.Label, info.NeedsBoat))
             return false
         end
 
@@ -823,7 +835,7 @@ local function main()
             task.wait(0.25)
             Net.Invoke("VehicleMount", driverSeat, "Drive")
             local tMount = os.clock()
-            while Core.Alive and Config.AutoFish and hum.SeatPart ~= driverSeat and (os.clock() - tMount) < 2.2 do
+            while Core.Alive and shouldContinue() and hum.SeatPart ~= driverSeat and (os.clock() - tMount) < 2.2 do
                 task.wait(0.1)
             end
             if hum.SeatPart ~= driverSeat and type(fireproximityprompt) == "function" then
@@ -848,15 +860,17 @@ local function main()
             end
         end
 
-        Core.SetStatus("กำลังขับเรือไป " .. info.Label .. "...")
+        Core.SetStatus("กำลังขับเรือไป " .. tostring(label or "เป้าหมาย") .. "...")
         local sailStart = os.clock()
         local lastStream = 0
-        while Core.Alive and Config.AutoFish and boat.Parent and boatRoot.Parent and hum.Health > 0 and (os.clock() - sailStart) < 45 do
+        local arrived = false
+        while Core.Alive and shouldContinue() and boat.Parent and boatRoot.Parent and hum.Health > 0 and (os.clock() - sailStart) < 45 do
             local cur = boat:GetPivot().Position
             local dx = targetPos.X - cur.X
             local dz = targetPos.Z - cur.Z
             local dist = math.sqrt(dx * dx + dz * dz)
-            if dist <= 25 then
+            if dist <= arrivalDist then
+                arrived = true
                 break
             end
             if dist > 400 and (os.clock() - lastStream) > 2.5 then
@@ -888,7 +902,6 @@ local function main()
             end
         end)
 
-        -- ลุกจากที่นั่งคนขับให้เรียบร้อยก่อนวางตัวละครบนดาดฟ้าเรือ
         pcall(function() hum.Sit = false end)
         local tExit = os.clock()
         while hum.SeatPart ~= nil and (os.clock() - tExit) < 1.5 do
@@ -904,7 +917,52 @@ local function main()
         Helpers.SafeTeleport(standAnchor + Vector3.new(0, 3.2, 0))
         task.wait(0.3)
 
+        return arrived
+    end
+
+    function Helpers.SailToFishingZone(zoneId)
+        if zoneId == "Current" or not Helpers.FishZones[zoneId] then
+            return true
+        end
+        local _, hrp, hum = Helpers.GetRoot()
+        if not hrp or not hum or hum.Health <= 0 then return false end
+
+        local targetPos, info = Helpers.GetZoneTargetPos(zoneId)
+        if not targetPos or not info then return true end
+
         if Helpers.IsInFishingZone(hrp.Position, zoneId) then
+            if hum.SeatPart and hum.SeatPart:IsA("VehicleSeat") then
+                local seatPos = hum.SeatPart.Position
+                pcall(function() hum.Sit = false end)
+                local tStand = os.clock()
+                while hum.SeatPart ~= nil and (os.clock() - tStand) < 1.2 do
+                    pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)
+                    task.wait(0.1)
+                end
+                Helpers.SafeTeleport(seatPos + Vector3.new(0, 3.2, 0))
+                task.wait(0.2)
+            end
+            return true
+        end
+
+        local boat = Helpers.GetMyBoat()
+        if boat then
+            local boatLv = tonumber(boat:GetAttribute("BoatLevel")) or 1
+            if info.NeedsBoat > boatLv then
+                Core.Log(string.format("เรือ Lv.%d ไม่พอสำหรับ %s (ต้องการ Lv.%d)", boatLv, info.Label, info.NeedsBoat))
+                return false
+            end
+        end
+
+        local sailed = Helpers.SailBoatToPos(targetPos, info.Label, 25, function()
+            return Core.Alive and Config.AutoFish
+        end)
+        if not sailed then
+            return false
+        end
+
+        local _, newHrp = Helpers.GetRoot()
+        if newHrp and Helpers.IsInFishingZone(newHrp.Position, zoneId) then
             Core.Log("ขับเรือถึงเขต " .. info.Label .. " พร้อมตกปลา")
             return true
         end
@@ -996,20 +1054,24 @@ local function main()
 
         Core.Busy = true
         local okRun, errRun = pcall(function()
-            if Config.FishZone and Config.FishZone ~= "Current" then
-                if not Helpers.SailToFishingZone(Config.FishZone) then
-                    task.wait(1.5)
-                    return
-                end
-            end
-
             if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HeldFish") then
                 if Config.AutoPutBucket then
                     Helpers.PutHeldFishInBucket(false)
                 end
             end
-            if Config.AutoSellFish and (Helpers.IsAllFishStorageFull() or (LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HeldFish") ~= nil)) then
-                Helpers.SellAllFish(true)
+            if Config.AutoSellFish and (Helpers.IsAllFishStorageFull() or LocalPlayer:GetAttribute("Carrying") == "FishCrate" or (LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HeldFish") ~= nil)) then
+                local soldOk = Helpers.SellAllFish(true)
+                if not soldOk and Helpers.IsAllFishStorageFull() then
+                    task.wait(1.5)
+                    return
+                end
+            end
+
+            if Config.FishZone and Config.FishZone ~= "Current" then
+                if not Helpers.SailToFishingZone(Config.FishZone) then
+                    task.wait(1.5)
+                    return
+                end
             end
 
             Helpers.EquipFishingRod()
