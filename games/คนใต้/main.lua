@@ -969,53 +969,150 @@ local function main()
         return false
     end
 
-    -- Deterministic ReelSim Replay Solver (Zero-Guess)
+    -- Deterministic ReelSim Replay Solver (Pre-computed Trajectory + MPC Lookahead + Replay Verify)
     function Helpers.SolveReelSim(params)
         if type(params) ~= "table" then
-            return false, {}, 0
+            return false, {}, 0, false
         end
         local okReq, ReelSim = pcall(function()
             return require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ReelSim"))
         end)
         if not okReq or type(ReelSim) ~= "table" or type(ReelSim.new) ~= "function" then
-            return true, { 1 }, 60
+            return true, { 1 }, 60, false
         end
 
-        local sim = ReelSim.new(params)
-        local toggles = {}
-        local holding = false
-        local maxSteps = math.min(tonumber(params.maxSteps) or 3600, 4500)
+        local STEP = tonumber(ReelSim.STEP) or (1 / 60)
+        local ACCEL = tonumber(ReelSim.ACCEL) or 2.6
+        local DAMPING = tonumber(ReelSim.DAMPING) or 0.92
+        local TOLERANCE = tonumber(ReelSim.TOLERANCE) or 0.04
         local maxToggles = tonumber(ReelSim.MAX_TOGGLES) or 1500
-        local deadband = 0.015
+        local maxSteps = type(ReelSim.maxSteps) == "function"
+            and ReelSim.maxSteps(params)
+            or math.ceil((tonumber(params.timeout) or 60) / STEP)
+        maxSteps = math.clamp(maxSteps, 60, 7200)
 
-        while sim.steps < maxSteps do
-            local zs = sim.zs or params.zoneSize or 0.2
-            local zoneCenter = sim.zonePos + zs * 0.5
-            local diff = sim.fishPos - zoneCenter
-            local wantHold = holding
-            if diff > deadband then
-                wantHold = true
-            elseif diff < -deadband then
-                wantHold = false
-            end
+        local isV2 = params.v2 == true
+        local defaultZone = tonumber(params.zoneSize) or 0.2
 
-            if wantHold ~= holding and #toggles < maxToggles then
-                holding = wantHold
-                table.insert(toggles, sim.steps)
-            end
-
-            ReelSim.step(sim, holding)
-
-            if sim.broken then
-                return false, toggles, sim.steps
-            elseif sim.progress >= 1 then
-                return true, toggles, sim.steps
-            elseif sim.progress <= 0 then
-                return false, toggles, sim.steps
+        -- 1. Pre-compute deterministic fish trajectory (independent of player holding input)
+        local trajShown = table.create(maxSteps)
+        local trajZs = table.create(maxSteps)
+        local trajLen = 0
+        do
+            local probe = ReelSim.new(params)
+            for i = 1, maxSteps do
+                ReelSim.step(probe, false)
+                trajShown[i] = isV2 and probe.shown or probe.fishPos
+                trajZs[i] = isV2 and (probe.zs or defaultZone) or defaultZone
+                trajLen = i
+                if probe.broken then
+                    break
+                end
             end
         end
 
-        return false, toggles, sim.steps
+        if trajLen == 0 then
+            return false, {}, 0, true
+        end
+
+        local winTarget = 1 - TOLERANCE + 0.005
+        local loseTarget = -TOLERANCE
+
+        local function evalRollout(zPos, zVel, startIdx, firstHold, horizon)
+            local score = 0
+            local endIdx = math.min(startIdx + horizon - 1, trajLen)
+            for idx = startIdx, endIdx do
+                local zs = trajZs[idx]
+                local target = trajShown[idx]
+                local act
+                if idx == startIdx then
+                    act = firstHold
+                else
+                    local center = zPos + zs * 0.5
+                    act = (center + zVel * 0.12) < target
+                end
+
+                zVel = (zVel + (act and ACCEL or -ACCEL) * STEP) * DAMPING
+                zPos = zPos + zVel * STEP
+                if zPos < 0 then
+                    zPos = 0
+                    zVel = 0
+                elseif zPos > 1 - zs then
+                    zPos = 1 - zs
+                    zVel = 0
+                end
+
+                local inside = (target >= zPos) and (target <= zPos + zs)
+                local dist = target - (zPos + zs * 0.5)
+                score = score + (inside and 1.0 or 0.0) - (dist * dist * 4.0)
+            end
+            return score
+        end
+
+        local function runPass(horizon, togglePenalty)
+            local sim = ReelSim.new(params)
+            local toggles = {}
+            local holding = false
+
+            while sim.steps < trajLen do
+                local nextIdx = sim.steps + 1
+                local scoreTrue = evalRollout(sim.zonePos, sim.zoneVel, nextIdx, true, horizon)
+                local scoreFalse = evalRollout(sim.zonePos, sim.zoneVel, nextIdx, false, horizon)
+
+                if holding then
+                    scoreFalse = scoreFalse - togglePenalty
+                else
+                    scoreTrue = scoreTrue - togglePenalty
+                end
+
+                local wantHold = scoreTrue > scoreFalse
+                if wantHold ~= holding and #toggles < maxToggles then
+                    holding = wantHold
+                    table.insert(toggles, sim.steps)
+                end
+
+                ReelSim.step(sim, holding)
+
+                if sim.broken then
+                    return false, toggles, sim.steps, true
+                elseif sim.progress >= winTarget then
+                    return true, toggles, sim.steps, false
+                elseif sim.progress <= loseTarget then
+                    return false, toggles, sim.steps, false
+                end
+            end
+
+            return sim.progress >= (1 - TOLERANCE), toggles, sim.steps, sim.broken == true
+        end
+
+        -- 2. Run MPC passes & verify with ReelSim.replay before returning
+        local passes = {
+            { 8, 0.002 },
+            { 12, 0.001 },
+            { 6, 0.0002 },
+            { 4, 0 },
+        }
+
+        local bestToggles, bestSteps, bestBroken = {}, 0, false
+        for _, cfg in ipairs(passes) do
+            local won, toggles, steps, broken = runPass(cfg[1], cfg[2])
+            if won then
+                local traceOk = type(ReelSim.validTrace) ~= "function" or ReelSim.validTrace(toggles, steps)
+                if traceOk and type(ReelSim.replay) == "function" then
+                    local repWon, repSteps = ReelSim.replay(params, toggles, steps)
+                    if repWon then
+                        return true, toggles, repSteps or steps, false
+                    end
+                elseif traceOk then
+                    return true, toggles, steps, false
+                end
+            end
+            if steps > bestSteps then
+                bestToggles, bestSteps, bestBroken = toggles, steps, broken
+            end
+        end
+
+        return false, bestToggles, bestSteps, bestBroken
     end
 
     -- ========================================================================
@@ -1113,7 +1210,7 @@ local function main()
                 return
             end
 
-            local won, toggles, steps = Helpers.SolveReelSim(resHook.args.params)
+            local won, toggles, steps, isBroken = Helpers.SolveReelSim(resHook.args.params)
             if Config.LegitReelDelay then
                 local waitSec = math.clamp(steps * (1 / 60), 0.9, 5.0)
                 Core.SetStatus(string.format("กำลังเย่อปลา (%.1fs)...", waitSec))
@@ -1128,7 +1225,13 @@ local function main()
             local okRes, resMini = Net.Invoke("MinigameResult", castId, won, toggles, steps)
             Loops.CurrentCastId = nil
             if okRes and type(resMini) == "table" and resMini.ok then
-                Core.Log(string.format("ตกปลาสำเร็จ (steps=%d, toggles=%d)", steps, #toggles))
+                if won then
+                    Core.Log(string.format("ตกปลาสำเร็จ (steps=%d, toggles=%d)", steps, #toggles))
+                elseif isBroken then
+                    Core.Log(string.format("สายเบ็ดขาด: ปลาเกินพลังเบ็ด (steps=%d)", steps))
+                else
+                    Core.Log(string.format("ปลาหลุด (steps=%d, toggles=%d)", steps, #toggles))
+                end
             else
                 Core.Log("ผลมินิเกม: " .. tostring(type(resMini) == "table" and (resMini.key or resMini.err) or resMini))
             end
