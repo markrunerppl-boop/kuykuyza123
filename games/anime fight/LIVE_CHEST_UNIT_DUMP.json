@@ -1,0 +1,135 @@
+{
+  "placeId": 110387159727292,
+  "placeVersion": 1248,
+  "dumpedAt": "2026-12-02T07:07:50+07:00",
+  "luckConfig": {
+    "LuckRareWeight": 2,
+    "LuckMutation": 2,
+    "VIPChestLuck": 0.1
+  },
+  "conveyor": {
+    "PityAfter": 10,
+    "FirstBeltPityAfter": 6,
+    "FirstBeltPityTier": 3,
+    "SpawnInterval": 3.75,
+    "MaxChestsOnBelt": 6,
+    "MinChestShare": 0.02,
+    "BeltTiers": [
+      { "Tier": 1, "Name": "Shrine", "Cost": 0, "Luck": 1, "Weights": [60, 24, 16] },
+      { "Tier": 2, "Name": "Jade Dragon", "Cost": 1500, "Luck": 1.5, "Weights": [35, 32, 20, 9, 3, 1] },
+      { "Tier": 3, "Name": "Raijin Thunder", "Cost": 30000, "Luck": 2.5, "Weights": [16, 22, 28, 18, 10, 4, 1.5, 0.5] },
+      { "Tier": 4, "Name": "Celestial", "Cost": 250000, "Luck": 4, "Weights": [6, 12, 18, 22, 20, 12, 6, 3, 1] },
+      { "Tier": 5, "Name": "Oni Demon", "Cost": 2500000, "Luck": 6, "Weights": [0, 4, 9, 15, 21, 21, 15, 10, 4.5, 0.5] },
+      { "Tier": 6, "Name": "Bloodmoon", "Cost": 50000000, "Luck": 8, "Weights": [0, 0, 5, 9.4, 16, 21, 21, 15, 8, 3.3, 1.3] },
+      { "Tier": 7, "Name": "Astral", "Cost": 500000000, "Luck": 10, "Weights": [0, 0, 0, 3, 7.6, 21, 17, 26, 13.4, 8, 3.15, 0.85] },
+      { "Tier": 8, "Name": "Solar Blaze", "Cost": 10000000000, "Luck": 12, "Weights": [0, 0, 0, 0, 3, 7.6, 21, 17, 26, 13.4, 8, 3.3, 0.7] }
+    ]
+  },
+  "animeIdle": {
+    "RarityOrder": ["Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Heroic", "Radiant", "Divine", "Celestial", "Secret", "Bloodmoon", "Godly"],
+    "ChestPrices": [25, 150, 500, 2500, 10000, 25000, 100000, 350000, 1000000, 2500000, 8000000, 75000000, 1000000000],
+    "OpenSeconds": [5, 15, 60, 300, 900, 1800, 3600, 21600, 43200, 86400, 86400, 108000, 86400],
+    "ChestDisplayChance": [60, 25, 10, 4, 1.5, 0.5, 0.15, 0.04, 0.01, 0.002, 0.0005, 0.0002, 0.0001],
+    "Mutations": {
+      "Silver": { "Chance": 6, "Multiplier": 1.3, "PriceMultiplier": 1.75, "OpenMultiplier": 1.25 },
+      "Gold": { "Chance": 1.5, "Multiplier": 1.75, "PriceMultiplier": 3.5, "OpenMultiplier": 1.5 },
+      "Diamond": { "Chance": 0.5, "Multiplier": 2.5, "PriceMultiplier": 7, "OpenMultiplier": 2 }
+    }
+  },
+  "chests": [
+    { "Tier": 1, "Name": "Common Chest", "Rarity": "Common" },
+    { "Tier": 2, "Name": "Uncommon Chest", "Rarity": "Uncommon" },
+    { "Tier": 3, "Name": "Rare Chest", "Rarity": "Rare" },
+    { "Tier": 4, "Name": "Epic Chest", "Rarity": "Epic" },
+    { "Tier": 5, "Name": "Legendary Chest", "Rarity": "Legendary" },
+    { "Tier": 6, "Name": "Mythic Chest", "Rarity": "Mythic" },
+    { "Tier": 7, "Name": "Heroic Chest", "Rarity": "Heroic" },
+    { "Tier": 8, "Name": "Radiant Chest", "Rarity": "Radiant" },
+    { "Tier": 9, "Name": "Divine Chest", "Rarity": "Divine" },
+    { "Tier": 10, "Name": "Secret Chest", "Rarity": "Secret" },
+    { "Tier": 11, "Name": "Bloodmoon Chest", "Rarity": "Bloodmoon" },
+    { "Tier": 12, "Name": "Astral Chest", "Rarity": "Godly" },
+    { "Tier": 13, "Name": "Solar Chest", "Rarity": "Godly" }
+  ],
+  "unitsByChest": {
+    "Common Chest": [
+      { "Name": "Noruto", "Rarity": "Common", "DropChance": 40 },
+      { "Name": "Lucy", "Rarity": "Common", "DropChance": 40 },
+      { "Name": "Inosake", "Rarity": "Uncommon", "DropChance": 15 },
+      { "Name": "Gocu", "Rarity": "Rare", "DropChance": 5 }
+    ],
+    "Uncommon Chest": [
+      { "Name": "Zenitsa", "Rarity": "Common", "DropChance": 40 },
+      { "Name": "Tanjeru", "Rarity": "Uncommon", "DropChance": 30 },
+      { "Name": "Roshii", "Rarity": "Uncommon", "DropChance": 30 }
+    ],
+    "Rare Chest": [
+      { "Name": "Sakuro", "Rarity": "Rare", "DropChance": 35 },
+      { "Name": "Itadoro", "Rarity": "Uncommon", "DropChance": 35 },
+      { "Name": "Maky", "Rarity": "Rare", "DropChance": 20 },
+      { "Name": "Cha-In (Off Duty)", "Rarity": "Epic", "DropChance": 10 }
+    ],
+    "Epic Chest": [
+      { "Name": "Sasoke", "Rarity": "Epic", "DropChance": 40 },
+      { "Name": "Baruca", "Rarity": "Epic", "DropChance": 40 },
+      { "Name": "Saitamo", "Rarity": "Legendary", "DropChance": 10 },
+      { "Name": "Gocu (Super)", "Rarity": "Legendary", "DropChance": 10 }
+    ],
+    "Legendary Chest": [
+      { "Name": "Zolo", "Rarity": "Legendary", "DropChance": 40 },
+      { "Name": "Noruto (Sage)", "Rarity": "Legendary", "DropChance": 40 },
+      { "Name": "Sukana", "Rarity": "Mythic", "DropChance": 10 },
+      { "Name": "Cha-In (Sword Saint)", "Rarity": "Mythic", "DropChance": 10 }
+    ],
+    "Mythic Chest": [
+      { "Name": "Toju", "Rarity": "Mythic", "DropChance": 40 },
+      { "Name": "Garo", "Rarity": "Mythic", "DropChance": 40 },
+      { "Name": "Muzon", "Rarity": "Heroic", "DropChance": 10 },
+      { "Name": "Jin Mor", "Rarity": "Heroic", "DropChance": 10 }
+    ],
+    "Heroic Chest": [
+      { "Name": "Peine", "Rarity": "Heroic", "DropChance": 35 },
+      { "Name": "Itachu", "Rarity": "Heroic", "DropChance": 35 },
+      { "Name": "Cel (Perfect)", "Rarity": "Radiant", "DropChance": 15 },
+      { "Name": "Ant", "Rarity": "Radiant", "DropChance": 15 }
+    ],
+    "Radiant Chest": [
+      { "Name": "Katakuro", "Rarity": "Heroic", "DropChance": 40 },
+      { "Name": "Denjo", "Rarity": "Radiant", "DropChance": 25 },
+      { "Name": "Lelouche", "Rarity": "Radiant", "DropChance": 25 },
+      { "Name": "Noruto (Six Paths)", "Rarity": "Divine", "DropChance": 10 }
+    ],
+    "Divine Chest": [
+      { "Name": "GreyBeard", "Rarity": "Radiant", "DropChance": 40 },
+      { "Name": "Celeste", "Rarity": "Divine", "DropChance": 25 },
+      { "Name": "Bird Guy", "Rarity": "Divine", "DropChance": 25 },
+      { "Name": "King Crimsen", "Rarity": "Secret", "DropChance": 10 }
+    ],
+    "Secret Chest": [
+      { "Name": "Rengaku", "Rarity": "Celestial", "DropChance": 40 },
+      { "Name": "Gujo", "Rarity": "Secret", "DropChance": 15 },
+      { "Name": "Gear 4", "Rarity": "Secret", "DropChance": 15 },
+      { "Name": "Gocu (Instinct)", "Rarity": "Secret", "DropChance": 15 },
+      { "Name": "Ant Awakened", "Rarity": "Secret", "DropChance": 15 }
+    ],
+    "Bloodmoon Chest": [
+      { "Name": "Joy Boy", "Rarity": "Bloodmoon", "DropChance": 25 },
+      { "Name": "Bon", "Rarity": "Bloodmoon", "DropChance": 25 },
+      { "Name": "Lamillion", "Rarity": "Bloodmoon", "DropChance": 25 },
+      { "Name": "Blossom", "Rarity": "Bloodmoon", "DropChance": 25 }
+    ],
+    "Astral Chest": [
+      { "Name": "Dark Wing (Segunda)", "Rarity": "Bloodmoon", "DropChance": 30 },
+      { "Name": "Knight King (Excalibur)", "Rarity": "Bloodmoon", "DropChance": 30 },
+      { "Name": "Smash Hero (Full Cowl)", "Rarity": "Bloodmoon", "DropChance": 30 },
+      { "Name": "Flame Hero (Hellflame)", "Rarity": "Godly", "DropChance": 5 },
+      { "Name": "Frost Captain (Bankai)", "Rarity": "Godly", "DropChance": 5 }
+    ],
+    "Solar Chest": [
+      { "Name": "Salamander (Dragon Force)", "Rarity": "Godly", "DropChance": 32 },
+      { "Name": "Vigeta", "Rarity": "Godly", "DropChance": 32 },
+      { "Name": "Gilgamesh", "Rarity": "Godly", "DropChance": 22 },
+      { "Name": "Sin of Pride", "Rarity": "Godly", "DropChance": 14 }
+    ]
+  }
+}
