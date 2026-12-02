@@ -1,0 +1,1058 @@
+--[[
+    ============================================================================
+    KUYKUY HUB — คนใต้เนทีฟ - ชาวใต้แท้ [เปิดแล้ว!] (PlaceId: 129481103505596)
+    Architecture: Kuykuy Hub Universal 10 Core Pillars (Zero-Guess Edition)
+    ============================================================================
+]]
+
+local function main()
+    local Players = game:GetService("Players")
+    local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local Workspace = game:GetService("Workspace")
+    local RunService = game:GetService("RunService")
+    local UserInputService = game:GetService("UserInputService")
+    local HttpService = game:GetService("HttpService")
+    local CoreGui = game:GetService("CoreGui")
+    local VirtualUser = game:GetService("VirtualUser")
+
+    local LocalPlayer = Players.LocalPlayer
+    local PLACE_ID = 129481103505596
+    local env = (getgenv and getgenv()) or _G
+
+    -- Cleanup previous instance cleanly
+    if env.__KUY_KONTAI_HUB and type(env.__KUY_KONTAI_HUB.Destroy) == "function" then
+        pcall(env.__KUY_KONTAI_HUB.Destroy)
+    end
+
+    -- ========================================================================
+    -- NAMESPACE TABLES (Register Budget Controlled <= 110 Locals)
+    -- ========================================================================
+    local Core = {
+        Alive = true,
+        Busy = false,
+        Connections = {},
+        Threads = {},
+        Gui = nil,
+        ConfigPath = "kuykuy_hub/configs/" .. tostring(PLACE_ID) .. ".json",
+    }
+
+    local Config = {
+        -- Fishing
+        AutoFish = false,
+        LegitReelDelay = true,
+        CastPower = 0.85,
+        AutoPutBucket = true,
+        AutoSellFish = false,
+        IllegalMode = "Release", -- "Release" | "Keep"
+        -- Orchard & Rubber
+        AutoPickupFruit = false,
+        AutoRubberCups = false,
+        AutoSellFruit = false,
+        -- Progression
+        AutoUpgradeRaft = false,
+        AutoClaimDaily = false,
+        -- System
+        AntiAFK = true,
+    }
+
+    local Stats = {
+        FishCaught = 0,
+        FishSold = 0,
+        FruitsPicked = 0,
+        RubberTapped = 0,
+        RaftUpgrades = 0,
+        StatusText = "พร้อมทำงาน",
+        Logs = {},
+        MaxLogs = 80,
+    }
+
+    local POIs = {
+        { Name = "ฐานของฉัน (My Plot)", Dynamic = "Plot" },
+        { Name = "ตลาดปลา (FishMarket)", Pos = Vector3.new(-24.0, 5.5, -30.0) },
+        { Name = "จุดเกิด (SpawnLocation)", Pos = Vector3.new(0.0, 5.5, -15.0) },
+        { Name = "หัวสะพานท่าเรือ 1 (HeadPlatform)", Pos = Vector3.new(0.0, 5.5, -25.0) },
+        { Name = "ปั๊มน้ำมันท่าเรือ (FuelStall)", Pos = Vector3.new(28.0, 5.5, -30.0) },
+        { Name = "ท่าเรือ 2 (Pier2Head)", Pos = Vector3.new(418.0, 5.5, -20.0) },
+        { Name = "ลานขึ้นเกาะ (LandingPlaza)", Pos = Vector3.new(0.0, 9.0, 468.0) },
+        { Name = "ร้านเหยื่อ (ShopBaitStall)", Pos = Vector3.new(-45.0, 9.5, 533.4) },
+        { Name = "จุดรับซื้อผลไม้ (GardenBuyer)", Pos = Vector3.new(36.6, 9.5, 543.4) },
+        { Name = "ร้านเมล็ดพันธุ์ (GardenSeedShop)", Pos = Vector3.new(144.0, 12.5, 585.6) },
+        { Name = "สวนยางพารา (Garden_Rubber)", Pos = Vector3.new(226.0, 22.0, 749.2) },
+        { Name = "ร้านอุปกรณ์สวน (FarmShop)", Pos = Vector3.new(130.0, 9.5, 603.0) },
+        { Name = "ร้านบ่าววิน (BaoWinShop)", Pos = Vector3.new(96.0, 9.5, 603.0) },
+        { Name = "ร้านตัดผม (BarberShop)", Pos = Vector3.new(58.9, 9.5, 603.0) },
+        { Name = "ร้านเสื้อผ้า (OutfitShop)", Pos = Vector3.new(73.0, 9.5, 603.0) },
+        { Name = "ปั๊มน้ำมันบนบก (LandFuel)", Pos = Vector3.new(-179.0, 9.5, 599.8) },
+        { Name = "บุฟเฟ่ต์ซีฟู้ด (SeafoodBuffet)", Pos = Vector3.new(-361.0, 9.5, 581.5) },
+        { Name = "อู่เรือ (BoatGarage)", Pos = Vector3.new(-305.0, 5.0, 335.0) },
+        { Name = "อู่มอเตอร์ไซค์ (BikeGarage)", Pos = Vector3.new(-330.3, 14.5, 514.0) },
+        { Name = "สถานีตำรวจ (PoliceStation)", Pos = Vector3.new(305.0, 9.5, 540.0) },
+        { Name = "ตำรวจน้ำ (SeaPoliceStation)", Pos = Vector3.new(526.0, 5.5, 495.0) },
+        { Name = "เกาะหินดำน้ำ (SpearDiveRockIsland)", Pos = Vector3.new(230.0, 5.0, -760.0) },
+    }
+
+    local Helpers = {}
+    local Net = {
+        Cache = {},
+        FireCooldowns = {},
+        TimeoutSec = 3.5,
+    }
+    local Loops = {
+        CurrentCastId = nil,
+        BiteReceived = false,
+        CastEnded = false,
+    }
+    local UI = {
+        Controls = {},
+        LogLabels = {},
+        StatusLabel = nil,
+        StatsLabel = nil,
+    }
+
+    -- ========================================================================
+    -- CORE LIFECYCLE & LOGGING
+    -- ========================================================================
+    function Core.Log(msg)
+        local t = os.date("%H:%M:%S")
+        local entry = string.format("[%s] %s", t, tostring(msg))
+        table.insert(Stats.Logs, 1, entry)
+        if #Stats.Logs > Stats.MaxLogs then
+            table.remove(Stats.Logs)
+        end
+        if UI.RefreshLogs then
+            pcall(UI.RefreshLogs)
+        end
+    end
+
+    function Core.SetStatus(text)
+        Stats.StatusText = tostring(text)
+        if UI.StatusLabel then
+            pcall(function()
+                UI.StatusLabel.Text = "สถานะ: " .. Stats.StatusText
+            end)
+        end
+    end
+
+    function Core.Connect(signal, fn)
+        local conn = signal:Connect(fn)
+        table.insert(Core.Connections, conn)
+        return conn
+    end
+
+    function Core.Loop(interval, fn)
+        local th = task.spawn(function()
+            while Core.Alive do
+                local ok, err = pcall(fn)
+                if not ok then
+                    Core.Log("LoopErr: " .. tostring(err))
+                end
+                task.wait(interval)
+            end
+        end)
+        table.insert(Core.Threads, th)
+        return th
+    end
+
+    function Core.SaveConfig()
+        pcall(function()
+            if type(writefile) ~= "function" then
+                env.__KUY_KONTAI_CFG = HttpService:JSONEncode(Config)
+                return
+            end
+            if type(isfolder) == "function" and type(makefolder) == "function" then
+                if not isfolder("kuykuy_hub") then makefolder("kuykuy_hub") end
+                if not isfolder("kuykuy_hub/configs") then makefolder("kuykuy_hub/configs") end
+            end
+            writefile(Core.ConfigPath, HttpService:JSONEncode(Config))
+        end)
+    end
+
+    function Core.LoadConfig()
+        pcall(function()
+            local raw = nil
+            if type(readfile) == "function" and (type(isfile) ~= "function" or isfile(Core.ConfigPath)) then
+                raw = readfile(Core.ConfigPath)
+            elseif type(env.__KUY_KONTAI_CFG) == "string" then
+                raw = env.__KUY_KONTAI_CFG
+            end
+            if type(raw) == "string" and #raw > 2 then
+                local decoded = HttpService:JSONDecode(raw)
+                if type(decoded) == "table" then
+                    for k, v in pairs(decoded) do
+                        if Config[k] ~= nil and type(v) == type(Config[k]) then
+                            Config[k] = v
+                        end
+                    end
+                end
+            end
+        end)
+    end
+
+    function Core.Destroy()
+        Core.Alive = false
+        Core.Busy = false
+        for _, c in ipairs(Core.Connections) do
+            pcall(function() c:Disconnect() end)
+        end
+        table.clear(Core.Connections)
+        for _, th in ipairs(Core.Threads) do
+            pcall(task.cancel, th)
+        end
+        table.clear(Core.Threads)
+        if Core.Gui then
+            pcall(function() Core.Gui:Destroy() end)
+            Core.Gui = nil
+        end
+        if env.__KUY_KONTAI_HUB == Core then
+            env.__KUY_KONTAI_HUB = nil
+        end
+    end
+
+    env.__KUY_KONTAI_HUB = Core
+    Core.LoadConfig()
+
+    -- ========================================================================
+    -- NETWORK LAYER (S-Tier Timeout Guard 3.5s + Debounce)
+    -- ========================================================================
+    function Net.GetRemote(name)
+        if Net.Cache[name] and Net.Cache[name].Parent then
+            return Net.Cache[name]
+        end
+        local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
+        local r = remotesFolder and remotesFolder:FindFirstChild(name)
+        if not r then
+            r = ReplicatedStorage:FindFirstChild(name, true)
+        end
+        if r then
+            Net.Cache[name] = r
+        end
+        return r
+    end
+
+    function Net.Invoke(name, ...)
+        local r = Net.GetRemote(name)
+        if not r or not r:IsA("RemoteFunction") then
+            return false, "MISSING_REMOTE:" .. tostring(name)
+        end
+        local args = table.pack(...)
+        local done = false
+        local okCall, res = false, nil
+        task.spawn(function()
+            local s, ret = pcall(function()
+                return r:InvokeServer(table.unpack(args, 1, args.n))
+            end)
+            okCall = s
+            res = ret
+            done = true
+        end)
+        local t0 = os.clock()
+        while not done and (os.clock() - t0) < Net.TimeoutSec do
+            if not Core.Alive then
+                return false, "DESTROYED"
+            end
+            task.wait(0.05)
+        end
+        if not done then
+            return false, "TIMEOUT"
+        end
+        return okCall, res
+    end
+
+    function Net.Fire(name, cooldown, ...)
+        local now = os.clock()
+        local cd = cooldown or 0.25
+        if Net.FireCooldowns[name] and (now - Net.FireCooldowns[name]) < cd then
+            return false
+        end
+        local r = Net.GetRemote(name)
+        if not r or not (r:IsA("RemoteEvent") or r:IsA("UnreliableRemoteEvent")) then
+            return false
+        end
+        Net.FireCooldowns[name] = now
+        local args = table.pack(...)
+        local ok = pcall(function()
+            r:FireServer(table.unpack(args, 1, args.n))
+        end)
+        return ok
+    end
+
+    -- ========================================================================
+    -- HELPERS (Character, Plot, Streaming, Tool Equip, ReelSim Solver)
+    -- ========================================================================
+    function Helpers.GetRoot()
+        local char = LocalPlayer.Character
+        if not char then return nil, nil, nil end
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        return char, hrp, hum
+    end
+
+    function Helpers.IsAlive()
+        local _, hrp, hum = Helpers.GetRoot()
+        return hrp ~= nil and hum ~= nil and hum.Health > 0
+    end
+
+    function Helpers.GetMyPlotPosition()
+        local idx = LocalPlayer:GetAttribute("PlotIndex")
+        local map = Workspace:FindFirstChild("Map")
+        local plots = map and map:FindFirstChild("Plots")
+        if plots and idx ~= nil then
+            local plot = plots:FindFirstChild("Plot_" .. tostring(idx))
+            if plot then
+                local cf = plot:GetPivot()
+                return cf.Position + Vector3.new(0, 5, 0)
+            end
+        end
+        return nil
+    end
+
+    function Helpers.SafeTeleport(targetPos)
+        if typeof(targetPos) ~= "Vector3" then return false end
+        local _, hrp = Helpers.GetRoot()
+        if not hrp then return false end
+        local dist = (hrp.Position - targetPos).Magnitude
+        if dist > 400 then
+            pcall(function()
+                LocalPlayer:RequestStreamAroundAsync(targetPos, 2.0)
+            end)
+        end
+        pcall(function()
+            hrp.AssemblyLinearVelocity = Vector3.zero
+            hrp.CFrame = CFrame.new(targetPos)
+        end)
+        return true
+    end
+
+    function Helpers.GetAllTools()
+        local tools = {}
+        local char = LocalPlayer.Character
+        if char then
+            for _, c in ipairs(char:GetChildren()) do
+                if c:IsA("Tool") then table.insert(tools, c) end
+            end
+        end
+        local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+        if bp then
+            for _, c in ipairs(bp:GetChildren()) do
+                if c:IsA("Tool") then table.insert(tools, c) end
+            end
+        end
+        return tools
+    end
+
+    function Helpers.EquipToolByPredicate(pred)
+        local char, _, hum = Helpers.GetRoot()
+        if not char or not hum then return nil end
+        for _, t in ipairs(char:GetChildren()) do
+            if t:IsA("Tool") and pred(t) then
+                return t
+            end
+        end
+        local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+        if bp then
+            for _, t in ipairs(bp:GetChildren()) do
+                if t:IsA("Tool") and pred(t) then
+                    pcall(function() hum:EquipTool(t) end)
+                    task.wait(0.15)
+                    return t
+                end
+            end
+        end
+        return nil
+    end
+
+    function Helpers.EquipFishingRod()
+        return Helpers.EquipToolByPredicate(function(t)
+            if t:GetAttribute("RodId") ~= nil or t:GetAttribute("FishingRod") ~= nil then
+                return true
+            end
+            local n = string.lower(t.Name)
+            return n:find("rod") ~= nil or n:find("เบ็ด") ~= nil or n:find("pole") ~= nil and not n:find("durian")
+        end)
+    end
+
+    function Helpers.EquipRubberCan()
+        return Helpers.EquipToolByPredicate(function(t)
+            return t:GetAttribute("HarvestTool") == "Can" or string.lower(t.Name):find("rubber can") ~= nil
+        end)
+    end
+
+    -- Deterministic ReelSim Replay Solver (Zero-Guess)
+    function Helpers.SolveReelSim(params)
+        if type(params) ~= "table" then
+            return false, {}, 0
+        end
+        local okReq, ReelSim = pcall(function()
+            return require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ReelSim"))
+        end)
+        if not okReq or type(ReelSim) ~= "table" or type(ReelSim.new) ~= "function" then
+            return true, { 1 }, 60
+        end
+
+        local sim = ReelSim.new(params)
+        local toggles = {}
+        local holding = false
+        local maxSteps = math.min(tonumber(params.maxSteps) or 3600, 4500)
+        local maxToggles = tonumber(ReelSim.MAX_TOGGLES) or 1500
+        local deadband = 0.015
+
+        while sim.steps < maxSteps do
+            local zs = sim.zs or params.zoneSize or 0.2
+            local zoneCenter = sim.zonePos + zs * 0.5
+            local diff = sim.fishPos - zoneCenter
+            local wantHold = holding
+            if diff > deadband then
+                wantHold = true
+            elseif diff < -deadband then
+                wantHold = false
+            end
+
+            if wantHold ~= holding and #toggles < maxToggles then
+                holding = wantHold
+                table.insert(toggles, sim.steps)
+            end
+
+            ReelSim.step(sim, holding)
+
+            if sim.broken then
+                return false, toggles, sim.steps
+            elseif sim.progress >= 1 then
+                return true, toggles, sim.steps
+            elseif sim.progress <= 0 then
+                return false, toggles, sim.steps
+            end
+        end
+
+        return false, toggles, sim.steps
+    end
+
+    -- ========================================================================
+    -- FISHING EVENT LISTENER
+    -- ========================================================================
+    local fishingEvent = Net.GetRemote("FishingEvent")
+    if fishingEvent and fishingEvent:IsA("RemoteEvent") then
+        Core.Connect(fishingEvent.OnClientEvent, function(evName, payload)
+            if not Core.Alive then return end
+            local data = type(payload) == "table" and payload or {}
+            if evName == "Bite" and Loops.CurrentCastId ~= nil and data.castId == Loops.CurrentCastId then
+                Loops.BiteReceived = true
+            elseif (evName == "Lost" or evName == "Ended") and Loops.CurrentCastId ~= nil and data.castId == Loops.CurrentCastId then
+                Loops.CastEnded = true
+            elseif evName == "Caught" and type(data.fish) == "table" then
+                Stats.FishCaught = Stats.FishCaught + 1
+                if data.fish.illegal and data.fish.id ~= nil then
+                    task.spawn(function()
+                        local choice = Config.IllegalMode == "Keep" and "Keep" or "Release"
+                        Net.Invoke("IllegalChoice", data.fish.id, choice)
+                        Core.Log("ปลาผิดกฎหมาย -> " .. choice)
+                    end)
+                end
+            end
+        end)
+    end
+
+    -- ========================================================================
+    -- AUTOMATION LOOPS
+    -- ========================================================================
+    -- 1. Auto Fish Loop
+    Core.Loop(0.35, function()
+        if not Config.AutoFish or Core.Busy or not Helpers.IsAlive() then return end
+        local _, hrp = Helpers.GetRoot()
+        if not hrp then return end
+
+        Core.Busy = true
+        local okRun, errRun = pcall(function()
+            Helpers.EquipFishingRod()
+            Loops.BiteReceived = false
+            Loops.CastEnded = false
+            Loops.CurrentCastId = nil
+
+            local aimDir = hrp.CFrame.LookVector
+            local power = math.clamp(tonumber(Config.CastPower) or 0.85, 0.1, 1.0)
+            Core.SetStatus("กำลังเหวี่ยงเบ็ด...")
+            local okCast, resCast = Net.Invoke("CastLine", power, aimDir)
+            if not okCast or type(resCast) ~= "table" or not resCast.ok or type(resCast.args) ~= "table" then
+                task.wait(0.8)
+                return
+            end
+
+            local castId = resCast.args.castId
+            Loops.CurrentCastId = castId
+            Core.SetStatus("รอปลากินเบ็ด...")
+
+            local waitStart = os.clock()
+            while Core.Alive and Config.AutoFish and not Loops.BiteReceived and not Loops.CastEnded and (os.clock() - waitStart) < 20 do
+                task.wait(0.08)
+            end
+
+            if not Loops.BiteReceived or not Core.Alive or not Config.AutoFish then
+                if not Loops.CastEnded then
+                    Net.Invoke("CancelCast")
+                end
+                Loops.CurrentCastId = nil
+                return
+            end
+
+            Core.SetStatus("ปลากินเบ็ด! กำลังวัดเบ็ด...")
+            local okHook, resHook = Net.Invoke("HookFish", castId)
+            if not okHook or type(resHook) ~= "table" or not resHook.ok or type(resHook.args) ~= "table" or type(resHook.args.params) ~= "table" then
+                Loops.CurrentCastId = nil
+                return
+            end
+
+            local won, toggles, steps = Helpers.SolveReelSim(resHook.args.params)
+            if Config.LegitReelDelay then
+                local waitSec = math.clamp(steps * (1 / 60), 0.9, 5.0)
+                Core.SetStatus(string.format("กำลังเย่อปลา (%.1fs)...", waitSec))
+                local t0 = os.clock()
+                while Core.Alive and Config.AutoFish and (os.clock() - t0) < waitSec do
+                    task.wait(0.1)
+                end
+            else
+                task.wait(0.25)
+            end
+
+            local okRes, resMini = Net.Invoke("MinigameResult", castId, won, toggles, steps)
+            Loops.CurrentCastId = nil
+            if okRes and type(resMini) == "table" and resMini.ok then
+                Core.Log(string.format("ตกปลาสำเร็จ (steps=%d, toggles=%d)", steps, #toggles))
+            else
+                Core.Log("ผลมินิเกม: " .. tostring(type(resMini) == "table" and (resMini.key or resMini.err) or resMini))
+            end
+
+            if Config.AutoPutBucket then
+                task.wait(0.25)
+                local bCount = tonumber(LocalPlayer:GetAttribute("BucketCount")) or 0
+                local bCap = tonumber(LocalPlayer:GetAttribute("BucketCap")) or 6
+                if bCount < bCap then
+                    Net.Invoke("FishBucket", "Put")
+                end
+            end
+        end)
+        Core.Busy = false
+        if not okRun then
+            Core.Log("AutoFishErr: " .. tostring(errRun))
+        end
+    end)
+
+    -- 2. Auto Sell Fish / Load Loop (Anti-Spam Pre-Check)
+    Core.Loop(4.0, function()
+        if not Config.AutoSellFish or not Helpers.IsAlive() then return end
+        local bCount = tonumber(LocalPlayer:GetAttribute("BucketCount")) or 0
+        local bCap = tonumber(LocalPlayer:GetAttribute("BucketCap")) or 6
+        if bCount <= 0 then return end
+        if Config.AutoFish and bCount < bCap then return end
+
+        local okSell, resSell = Net.Invoke("SellLoad")
+        if okSell and type(resSell) == "table" and resSell.ok then
+            Stats.FishSold = Stats.FishSold + bCount
+            Core.Log("ขายปลาสำเร็จ (SellLoad)")
+        end
+        Net.Invoke("TrapSellBag")
+    end)
+
+    -- 3. Auto Pickup Dropped Fruit Loop
+    Core.Loop(0.8, function()
+        if not Config.AutoPickupFruit or Core.Busy or not Helpers.IsAlive() then return end
+        local folder = Workspace:FindFirstChild("OrchardDropped")
+        if not folder then return end
+        local items = folder:GetChildren()
+        if #items == 0 then return end
+
+        local _, hrp = Helpers.GetRoot()
+        if not hrp then return end
+
+        local nearest, bestDist = nil, math.huge
+        for _, m in ipairs(items) do
+            local pos = nil
+            if m:IsA("Model") then
+                pos = m:GetPivot().Position
+            elseif m:IsA("BasePart") then
+                pos = m.Position
+            end
+            if pos then
+                local d = (hrp.Position - pos).Magnitude
+                if d < bestDist then
+                    bestDist = d
+                    nearest = m
+                end
+            end
+        end
+
+        if not nearest then return end
+        Core.Busy = true
+        pcall(function()
+            local pos = nearest:IsA("Model") and nearest:GetPivot().Position or nearest.Position
+            Core.SetStatus("เก็บผลไม้: " .. nearest.Name)
+            Helpers.SafeTeleport(pos + Vector3.new(0, 3, 0))
+            task.wait(0.18)
+            local okPick, resPick = Net.Invoke("PickUpFruit", nearest.Name)
+            if okPick and type(resPick) == "table" and resPick.ok then
+                Stats.FruitsPicked = Stats.FruitsPicked + 1
+                Core.Log("เก็บผลไม้สำเร็จ: " .. nearest.Name)
+                task.wait(0.15)
+                Net.Invoke("PutInBasket")
+            end
+        end)
+        Core.Busy = false
+    end)
+
+    -- 4. Auto Tap Rubber Cups Loop
+    Core.Loop(1.0, function()
+        if not Config.AutoRubberCups or Core.Busy or not Helpers.IsAlive() then return end
+        local folder = Workspace:FindFirstChild("OrchardFruit")
+        if not folder then return end
+
+        local _, hrp = Helpers.GetRoot()
+        if not hrp then return end
+
+        local targetModel, targetPos, bestDist = nil, nil, math.huge
+        for _, m in ipairs(folder:GetChildren()) do
+            local promptSpot = m:FindFirstChild("PromptSpot")
+            local prompt = promptSpot and promptSpot:FindFirstChild("LatexPrompt")
+            if prompt and prompt:IsA("ProximityPrompt") and prompt.Enabled then
+                local pPos = promptSpot:IsA("BasePart") and promptSpot.Position or m:GetPivot().Position
+                local d = (hrp.Position - pPos).Magnitude
+                if d < bestDist then
+                    bestDist = d
+                    targetModel = m
+                    targetPos = pPos
+                end
+            end
+        end
+
+        if not targetModel or not targetPos then return end
+
+        Core.Busy = true
+        pcall(function()
+            local can = Helpers.EquipRubberCan()
+            if not can then
+                Core.SetStatus("ไม่พบถังยาง (Rubber Can)")
+                return
+            end
+            Core.SetStatus("เคาะยางก้อน: " .. targetModel.Name)
+            Helpers.SafeTeleport(targetPos + Vector3.new(0, 2.5, 2.5))
+            task.wait(0.2)
+            local okStart, resStart = Net.Invoke("StartCut", targetModel.Name)
+            if okStart and type(resStart) == "table" and resStart.ok then
+                task.wait(1.1)
+                local okFin, resFin = Net.Invoke("FinishCut", targetModel.Name)
+                if okFin and type(resFin) == "table" and resFin.ok then
+                    Stats.RubberTapped = Stats.RubberTapped + 1
+                    Core.Log("เคาะยางก้อนสำเร็จ: " .. targetModel.Name)
+                end
+            end
+        end)
+        Core.Busy = false
+    end)
+
+    -- 5. Auto Sell Fruit Loop
+    Core.Loop(6.0, function()
+        if not Config.AutoSellFruit or not Helpers.IsAlive() then return end
+        local ok, res = Net.Invoke("SellFruit")
+        if ok and type(res) == "table" and res.ok then
+            Core.Log("ขายผลไม้/ยางสำเร็จ")
+        end
+    end)
+
+    -- 6. Auto Upgrade Raft & Daily Claim (Anti-Spam Pre-Check)
+    Core.Loop(5.0, function()
+        if Config.AutoUpgradeRaft and LocalPlayer:GetAttribute("RaftUpgradeReady") == true then
+            local ok, res = Net.Invoke("UpgradeRaft")
+            if ok and type(res) == "table" and res.ok then
+                Stats.RaftUpgrades = Stats.RaftUpgrades + 1
+                Core.Log("อัปเกรดแพสำเร็จ! Lv." .. tostring(LocalPlayer:GetAttribute("RaftLevel")))
+            end
+        end
+    end)
+
+    Core.Loop(45.0, function()
+        if Config.AutoClaimDaily and LocalPlayer:GetAttribute("DailyOn") == true then
+            local ok1, res1 = Net.Invoke("DailyAction", "ClaimDaily")
+            if ok1 and type(res1) == "table" and res1.ok then
+                Core.Log("รับรางวัลรายวันสำเร็จ")
+            end
+            local ok2, res2 = Net.Invoke("DailyAction", "ClaimPlay")
+            if ok2 and type(res2) == "table" and res2.ok then
+                Core.Log("รับรางวัลเวลาออนไลน์สำเร็จ")
+            end
+        end
+    end)
+
+    -- 7. Anti-AFK
+    Core.Connect(LocalPlayer.Idled, function()
+        if Config.AntiAFK then
+            pcall(function()
+                VirtualUser:CaptureController()
+                VirtualUser:ClickButton2(Vector2.new())
+            end)
+        end
+    end)
+
+    -- ========================================================================
+    -- UI BUILDER (Kuykuy Hub Modern Dark Theme)
+    -- ========================================================================
+    local guiParent = (gethui and gethui()) or CoreGui
+    local ScreenGui = Instance.new("ScreenGui")
+    ScreenGui.Name = "KuykuyHub_KonTai"
+    ScreenGui.ResetOnSpawn = false
+    ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    pcall(function() ScreenGui.Parent = guiParent end)
+    if not ScreenGui.Parent then
+        ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+    end
+    Core.Gui = ScreenGui
+
+    local MainFrame = Instance.new("Frame")
+    MainFrame.Size = UDim2.fromOffset(520, 360)
+    MainFrame.Position = UDim2.new(0.5, -260, 0.5, -180)
+    MainFrame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
+    MainFrame.BorderSizePixel = 0
+    MainFrame.Active = true
+    MainFrame.Draggable = true
+    MainFrame.Parent = ScreenGui
+    Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 10)
+
+    local Stroke = Instance.new("UIStroke")
+    Stroke.Color = Color3.fromRGB(60, 175, 130)
+    Stroke.Thickness = 1.2
+    Stroke.Transparency = 0.35
+    Stroke.Parent = MainFrame
+
+    -- Top Bar
+    local TopBar = Instance.new("Frame")
+    TopBar.Size = UDim2.new(1, 0, 0, 38)
+    TopBar.BackgroundColor3 = Color3.fromRGB(26, 30, 38)
+    TopBar.BorderSizePixel = 0
+    TopBar.Parent = MainFrame
+    Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 10)
+
+    local Title = Instance.new("TextLabel")
+    Title.Size = UDim2.new(1, -110, 1, 0)
+    Title.Position = UDim2.fromOffset(14, 0)
+    Title.BackgroundTransparency = 1
+    Title.Font = Enum.Font.GothamBold
+    Title.TextSize = 14
+    Title.TextColor3 = Color3.fromRGB(110, 240, 185)
+    Title.TextXAlignment = Enum.TextXAlignment.Left
+    Title.Text = "⚡ KUYKUY HUB | คนใต้เนทีฟ - ชาวใต้แท้"
+    Title.Parent = TopBar
+
+    local MinBtn = Instance.new("TextButton")
+    MinBtn.Size = UDim2.fromOffset(28, 24)
+    MinBtn.Position = UDim2.new(1, -68, 0.5, -12)
+    MinBtn.BackgroundColor3 = Color3.fromRGB(45, 50, 62)
+    MinBtn.Font = Enum.Font.GothamBold
+    MinBtn.TextSize = 14
+    MinBtn.TextColor3 = Color3.fromRGB(235, 235, 235)
+    MinBtn.Text = "-"
+    MinBtn.Parent = TopBar
+    Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
+
+    local CloseBtn = Instance.new("TextButton")
+    CloseBtn.Size = UDim2.fromOffset(28, 24)
+    CloseBtn.Position = UDim2.new(1, -34, 0.5, -12)
+    CloseBtn.BackgroundColor3 = Color3.fromRGB(175, 55, 65)
+    CloseBtn.Font = Enum.Font.GothamBold
+    CloseBtn.TextSize = 13
+    CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    CloseBtn.Text = "X"
+    CloseBtn.Parent = TopBar
+    Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+
+    -- Floating Toggle Pill
+    local OpenPill = Instance.new("TextButton")
+    OpenPill.Size = UDim2.fromOffset(116, 30)
+    OpenPill.Position = UDim2.fromOffset(18, 120)
+    OpenPill.BackgroundColor3 = Color3.fromRGB(26, 30, 38)
+    OpenPill.Font = Enum.Font.GothamBold
+    OpenPill.TextSize = 12
+    OpenPill.TextColor3 = Color3.fromRGB(110, 240, 185)
+    OpenPill.Text = "⚡ Kuykuy Hub"
+    OpenPill.Visible = false
+    OpenPill.Active = true
+    OpenPill.Draggable = true
+    OpenPill.Parent = ScreenGui
+    Instance.new("UICorner", OpenPill).CornerRadius = UDim.new(0, 8)
+    local PillStroke = Instance.new("UIStroke")
+    PillStroke.Color = Color3.fromRGB(60, 175, 130)
+    PillStroke.Parent = OpenPill
+
+    MinBtn.MouseButton1Click:Connect(function()
+        MainFrame.Visible = false
+        OpenPill.Visible = true
+    end)
+    OpenPill.MouseButton1Click:Connect(function()
+        MainFrame.Visible = true
+        OpenPill.Visible = false
+    end)
+    CloseBtn.MouseButton1Click:Connect(function()
+        Core.Destroy()
+    end)
+
+    Core.Connect(UserInputService.InputBegan, function(input, gp)
+        if not gp and input.KeyCode == Enum.KeyCode.RightControl then
+            MainFrame.Visible = not MainFrame.Visible
+            OpenPill.Visible = not MainFrame.Visible
+        end
+    end)
+
+    -- Status Footer
+    local Footer = Instance.new("Frame")
+    Footer.Size = UDim2.new(1, -20, 0, 24)
+    Footer.Position = UDim2.new(0, 10, 1, -30)
+    Footer.BackgroundColor3 = Color3.fromRGB(26, 30, 38)
+    Footer.BorderSizePixel = 0
+    Footer.Parent = MainFrame
+    Instance.new("UICorner", Footer).CornerRadius = UDim.new(0, 6)
+
+    local StatusLbl = Instance.new("TextLabel")
+    StatusLbl.Size = UDim2.new(1, -12, 1, 0)
+    StatusLbl.Position = UDim2.fromOffset(8, 0)
+    StatusLbl.BackgroundTransparency = 1
+    StatusLbl.Font = Enum.Font.Gotham
+    StatusLbl.TextSize = 11
+    StatusLbl.TextColor3 = Color3.fromRGB(190, 210, 205)
+    StatusLbl.TextXAlignment = Enum.TextXAlignment.Left
+    StatusLbl.Text = "สถานะ: พร้อมทำงาน"
+    StatusLbl.Parent = Footer
+    UI.StatusLabel = StatusLbl
+
+    -- Left Sidebar Tabs
+    local TabBar = Instance.new("Frame")
+    TabBar.Size = UDim2.new(0, 118, 1, -80)
+    TabBar.Position = UDim2.fromOffset(10, 44)
+    TabBar.BackgroundColor3 = Color3.fromRGB(24, 27, 34)
+    TabBar.BorderSizePixel = 0
+    TabBar.Parent = MainFrame
+    Instance.new("UICorner", TabBar).CornerRadius = UDim.new(0, 8)
+    local TabLayout = Instance.new("UIListLayout")
+    TabLayout.Padding = UDim.new(0, 6)
+    TabLayout.Parent = TabBar
+    local TabPad = Instance.new("UIPadding")
+    TabPad.PaddingTop = UDim.new(0, 8)
+    TabPad.PaddingLeft = UDim.new(0, 6)
+    TabPad.PaddingRight = UDim.new(0, 6)
+    TabPad.Parent = TabBar
+
+    local ContentHolder = Instance.new("Frame")
+    ContentHolder.Size = UDim2.new(1, -146, 1, -80)
+    ContentHolder.Position = UDim2.fromOffset(136, 44)
+    ContentHolder.BackgroundColor3 = Color3.fromRGB(24, 27, 34)
+    ContentHolder.BorderSizePixel = 0
+    ContentHolder.Parent = MainFrame
+    Instance.new("UICorner", ContentHolder).CornerRadius = UDim.new(0, 8)
+
+    local TabPages = {}
+    local TabButtons = {}
+
+    local function createTab(id, label)
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, 0, 0, 30)
+        btn.BackgroundColor3 = Color3.fromRGB(34, 38, 48)
+        btn.Font = Enum.Font.GothamSemibold
+        btn.TextSize = 12
+        btn.TextColor3 = Color3.fromRGB(200, 205, 215)
+        btn.Text = label
+        btn.Parent = TabBar
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+        local page = Instance.new("ScrollingFrame")
+        page.Size = UDim2.new(1, -12, 1, -12)
+        page.Position = UDim2.fromOffset(6, 6)
+        page.BackgroundTransparency = 1
+        page.BorderSizePixel = 0
+        page.ScrollBarThickness = 4
+        page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        page.CanvasSize = UDim2.new(0, 0, 0, 0)
+        page.Visible = false
+        page.Parent = ContentHolder
+
+        local layout = Instance.new("UIListLayout")
+        layout.Padding = UDim.new(0, 6)
+        layout.Parent = page
+
+        TabPages[id] = page
+        TabButtons[id] = btn
+
+        btn.MouseButton1Click:Connect(function()
+            for k, p in pairs(TabPages) do
+                p.Visible = (k == id)
+                TabButtons[k].BackgroundColor3 = (k == id) and Color3.fromRGB(50, 155, 115) or Color3.fromRGB(34, 38, 48)
+                TabButtons[k].TextColor3 = (k == id) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(200, 205, 215)
+            end
+        end)
+
+        return page
+    end
+
+    local function addToggle(page, label, configKey)
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, -6, 0, 32)
+        row.BackgroundColor3 = Color3.fromRGB(32, 36, 46)
+        row.BorderSizePixel = 0
+        row.Parent = page
+        Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+
+        local txt = Instance.new("TextLabel")
+        txt.Size = UDim2.new(1, -76, 1, 0)
+        txt.Position = UDim2.fromOffset(10, 0)
+        txt.BackgroundTransparency = 1
+        txt.Font = Enum.Font.Gotham
+        txt.TextSize = 12
+        txt.TextColor3 = Color3.fromRGB(230, 235, 240)
+        txt.TextXAlignment = Enum.TextXAlignment.Left
+        txt.Text = label
+        txt.Parent = row
+
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.fromOffset(58, 22)
+        btn.Position = UDim2.new(1, -66, 0.5, -11)
+        btn.Font = Enum.Font.GothamBold
+        btn.TextSize = 11
+        btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        btn.Parent = row
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+        local function refresh()
+            local on = Config[configKey] == true
+            btn.Text = on and "ON" or "OFF"
+            btn.BackgroundColor3 = on and Color3.fromRGB(48, 170, 115) or Color3.fromRGB(95, 52, 58)
+        end
+        refresh()
+
+        btn.MouseButton1Click:Connect(function()
+            Config[configKey] = not Config[configKey]
+            refresh()
+            Core.SaveConfig()
+            Core.Log(label .. " -> " .. (Config[configKey] and "ON" or "OFF"))
+        end)
+    end
+
+    local function addButton(page, label, callback)
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, -6, 0, 30)
+        btn.BackgroundColor3 = Color3.fromRGB(40, 95, 130)
+        btn.Font = Enum.Font.GothamSemibold
+        btn.TextSize = 12
+        btn.TextColor3 = Color3.fromRGB(245, 248, 250)
+        btn.Text = label
+        btn.Parent = page
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+        btn.MouseButton1Click:Connect(function()
+            task.spawn(function()
+                local ok, err = pcall(callback)
+                if not ok then Core.Log("BtnErr: " .. tostring(err)) end
+            end)
+        end)
+        return btn
+    end
+
+    -- Create 5 Tabs
+    local pageFish = createTab("Fish", "🎣 ประมง")
+    local pageOrchard = createTab("Orchard", "🌴 สวน & ยาง")
+    local pageTeleport = createTab("Teleport", "🗺️ วาร์ป")
+    local pageShop = createTab("Shop", "⭐ พัฒนา")
+    local pageSys = createTab("System", "⚙️ ระบบ & Logs")
+
+    -- Tab 1: Fishing
+    addToggle(pageFish, "ออโต้ตกปลา (ReelSim Replay)", "AutoFish")
+    addToggle(pageFish, "หน่วงเวลาเย่อแบบสมจริง (กันแบน)", "LegitReelDelay")
+    addToggle(pageFish, "เก็บปลาลงถังอัตโนมัติ (FishBucket)", "AutoPutBucket")
+    addToggle(pageFish, "ขายปลาอัตโนมัติ (SellLoad / TrapSell)", "AutoSellFish")
+    local illegalBtn
+    illegalBtn = addButton(pageFish, "ปลาผิดกฎหมาย: " .. tostring(Config.IllegalMode), function()
+        Config.IllegalMode = (Config.IllegalMode == "Release") and "Keep" or "Release"
+        illegalBtn.Text = "ปลาผิดกฎหมาย: " .. tostring(Config.IllegalMode)
+        Core.SaveConfig()
+    end)
+    addButton(pageFish, "ขายปลาในถัง/เรือทันที (SellLoad)", function()
+        local ok, res = Net.Invoke("SellLoad")
+        Core.Log("SellLoad -> " .. tostring(ok and type(res) == "table" and res.ok or res))
+    end)
+    addButton(pageFish, "ขายปูในถุงทันที (TrapSellBag)", function()
+        local ok, res = Net.Invoke("TrapSellBag")
+        Core.Log("TrapSellBag -> " .. tostring(ok and type(res) == "table" and res.ok or res))
+    end)
+
+    -- Tab 2: Orchard & Rubber
+    addToggle(pageOrchard, "ออโต้เก็บผลไม้ตกพื้น (OrchardDropped)", "AutoPickupFruit")
+    addToggle(pageOrchard, "ออโต้เคาะยางก้อน (Rubber Can)", "AutoRubberCups")
+    addToggle(pageOrchard, "ออโต้ขายผลไม้/ยาง (SellFruit)", "AutoSellFruit")
+    addButton(pageOrchard, "ใส่ตะกร้าทันที (PutInBasket)", function()
+        local ok, res = Net.Invoke("PutInBasket")
+        Core.Log("PutInBasket -> " .. tostring(ok and type(res) == "table" and res.ok or res))
+    end)
+    addButton(pageOrchard, "ขายผลไม้ทันที (SellFruit)", function()
+        local ok, res = Net.Invoke("SellFruit")
+        Core.Log("SellFruit -> " .. tostring(ok and type(res) == "table" and res.ok or res))
+    end)
+
+    -- Tab 3: Teleports
+    for _, poi in ipairs(POIs) do
+        addButton(pageTeleport, "📍 " .. poi.Name, function()
+            local target = poi.Pos
+            if poi.Dynamic == "Plot" then
+                target = Helpers.GetMyPlotPosition()
+            end
+            if target then
+                Helpers.SafeTeleport(target)
+                Core.Log("วาร์ปไปที่: " .. poi.Name)
+            else
+                Core.Log("ไม่พบพิกัดของ: " .. poi.Name)
+            end
+        end)
+    end
+
+    -- Tab 4: Progression & Upgrades
+    addToggle(pageShop, "ออโต้อัปเกรดแพ (เช็คพร้อมอัปก่อน)", "AutoUpgradeRaft")
+    addToggle(pageShop, "ออโต้รับรางวัลรายวัน / ออนไลน์", "AutoClaimDaily")
+    addButton(pageShop, "อัปเกรดแพทันที (UpgradeRaft)", function()
+        local ok, res = Net.Invoke("UpgradeRaft")
+        Core.Log("UpgradeRaft -> " .. tostring(ok and type(res) == "table" and res.ok or res))
+    end)
+    addButton(pageShop, "เรียกเรือ (CallBoat)", function()
+        local ok, res = Net.Invoke("CallBoat")
+        Core.Log("CallBoat -> " .. tostring(ok and (type(res) == "table" and res.ok or res) or res))
+    end)
+
+    -- Tab 5: System & Real-time Logs
+    addToggle(pageSys, "กันหลุด AFK (Anti-AFK)", "AntiAFK")
+    addButton(pageSys, "ล้างบันทึกการทำงาน (Clear Logs)", function()
+        table.clear(Stats.Logs)
+        if UI.RefreshLogs then UI.RefreshLogs() end
+    end)
+    addButton(pageSys, "ปิดสคริปต์ทั้งหมด (Emergency Destroy)", function()
+        Core.Destroy()
+    end)
+
+    local LogBox = Instance.new("TextLabel")
+    LogBox.Size = UDim2.new(1, -6, 0, 180)
+    LogBox.BackgroundColor3 = Color3.fromRGB(16, 18, 22)
+    LogBox.Font = Enum.Font.Code
+    LogBox.TextSize = 11
+    LogBox.TextColor3 = Color3.fromRGB(175, 225, 195)
+    LogBox.TextXAlignment = Enum.TextXAlignment.Left
+    LogBox.TextYAlignment = Enum.TextYAlignment.Top
+    LogBox.TextWrapped = true
+    LogBox.Text = "บันทึกการทำงานจะแสดงที่นี่..."
+    LogBox.Parent = pageSys
+    Instance.new("UICorner", LogBox).CornerRadius = UDim.new(0, 6)
+
+    function UI.RefreshLogs()
+        local lines = {}
+        for i = 1, math.min(14, #Stats.Logs) do
+            table.insert(lines, Stats.Logs[i])
+        end
+        LogBox.Text = #lines > 0 and table.concat(lines, "\n") or "ยังไม่มีบันทึก"
+    end
+
+    -- Default open Tab 1
+    TabPages["Fish"].Visible = true
+    TabButtons["Fish"].BackgroundColor3 = Color3.fromRGB(50, 155, 115)
+    TabButtons["Fish"].TextColor3 = Color3.fromRGB(255, 255, 255)
+
+    Core.Log("โหลด Kuykuy Hub คนใต้เนทีฟ สำเร็จ (RightCtrl พับ/เปิด)")
+end
+
+main()

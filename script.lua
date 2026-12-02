@@ -154,6 +154,15 @@ local SupportedGames = {
         Category = "Anime / Idle",
         Path = "anime fight/main.lua"
     },
+
+    -- --------------------------------------------------------------------
+    -- 🌴 13. คนใต้เนทีฟ - ชาวใต้แท้ [เปิดแล้ว!]
+    -- --------------------------------------------------------------------
+    [129481103505596] = {
+        Name = "คนใต้เนทีฟ - ชาวใต้แท้",
+        Category = "Simulator / Life",
+        Path = "คนใต้/main.lua"
+    },
 }
 
 -- ฐานข้อมูลสำรองตาม GameId (Universe ID) เผื่อกรณีแมพมีห้องย่อย/ดันเจี้ยน/วาป
@@ -187,6 +196,11 @@ local SupportedUniverses = {
         Name = "โยนอาหารให้สัตว์ (Feed Animals)",
         Category = "Simulator / Throwing",
         Path = "โยนอาหาร/main.lua"
+    },
+    [10775400864] = {
+        Name = "คนใต้เนทีฟ - ชาวใต้แท้",
+        Category = "Simulator / Life",
+        Path = "คนใต้/main.lua"
     }
 }
 
