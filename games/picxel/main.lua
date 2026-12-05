@@ -121,6 +121,9 @@ local Stats = {
         boss = false,
         foes = 0,
         team = 0,
+        inStory = false,
+        storyStage = 0,
+        storyWave = 0,
     },
     LiveMap = {
         FeaturedMythic = "N/A",
@@ -397,6 +400,8 @@ function GameData.Refresh()
     GameData.Client.UI = safeRequire(clientFolder, "UI")
     GameData.Client.PetsUI = safeRequire(clientFolder, "PetsUI")
     GameData.Client.BannerUI = safeRequire(clientFolder, "BannerUI")
+    GameData.Client.BossRushUI = safeRequire(clientFolder, "BossRushUI")
+    GameData.Client.DungeonUI = safeRequire(clientFolder, "DungeonUI")
 
     -- Sync live PlayerData from Client.UI.data() immediately (handles mid-game injection)
     if GameData.Client.UI and type(GameData.Client.UI.data) == "function" then
@@ -486,6 +491,36 @@ function Helpers.CountKeys(tbl)
         c += 1
     end
     return c
+end
+
+function Helpers.IsInStory()
+    if Stats.BattleState.inStory == true then
+        return true
+    end
+    local pGui = LocalPlayer:FindFirstChild("PlayerGui")
+    local rb = pGui and pGui:FindFirstChild("RollBrawl")
+    if rb then
+        local leaveBtn = rb:FindFirstChild("LeaveStory", true)
+        if leaveBtn and leaveBtn:IsA("GuiObject") and leaveBtn.Visible then
+            return true
+        end
+    end
+    return false
+end
+
+function Helpers.IsInSpecialMode()
+    if Helpers.IsInStory() then
+        return true
+    end
+    if GameData.Client.BossRushUI and type(GameData.Client.BossRushUI.InRush) == "function" then
+        local okR, inR = pcall(GameData.Client.BossRushUI.InRush)
+        if okR and inR then return true end
+    end
+    if GameData.Client.DungeonUI and type(GameData.Client.DungeonUI.InFight) == "function" then
+        local okD, inD = pcall(GameData.Client.DungeonUI.InFight)
+        if okD and inD then return true end
+    end
+    return false
 end
 
 function Helpers.GetSafeMaxSpeed()
@@ -591,7 +626,24 @@ local function bindRealtimeListeners()
                 Stats.BattleState.boss = payload.boss == true
                 Stats.BattleState.foes = Helpers.CountKeys(payload.foes)
                 Stats.BattleState.team = Helpers.CountKeys(payload.team)
+                if type(payload.story) == "table" then
+                    Stats.BattleState.inStory = true
+                    Stats.BattleState.storyStage = tonumber(payload.story.stage) or 0
+                    Stats.BattleState.storyWave = tonumber(payload.story.wave) or 0
+                else
+                    Stats.BattleState.inStory = false
+                    Stats.BattleState.storyStage = 0
+                    Stats.BattleState.storyWave = 0
+                end
                 notifyStateChanged()
+            elseif kind == "wave" and type(payload) == "table" then
+                if type(payload.story) == "table" then
+                    Stats.BattleState.inStory = true
+                    Stats.BattleState.storyStage = tonumber(payload.story.stage) or Stats.BattleState.storyStage
+                    Stats.BattleState.storyWave = tonumber(payload.story.wave) or Stats.BattleState.storyWave
+                end
+            elseif kind == "storyend" or kind == "story_end" then
+                Stats.BattleState.inStory = false
             end
         end))
     end
@@ -714,7 +766,7 @@ function Loops.StartAll()
                     Net.Fire("Setting", "storyAuto", wantStory)
                     pData.storyAuto = wantStory
                 end
-                if os.clock() - lastStoryTry >= 6 then
+                if not Helpers.IsInSpecialMode() and (os.clock() - lastStoryTry >= 8) then
                     lastStoryTry = os.clock()
                     local diffId = 1
                     local stageIdx = 1
@@ -729,6 +781,7 @@ function Loops.StartAll()
                     end
                     local okStart, resStart = Net.Invoke("Story", 3.5, "start", stageIdx, diffId)
                     if okStart and type(resStart) == "table" and resStart.ok then
+                        Stats.BattleState.inStory = true
                         Stats.Counters.Fights += 1
                         logAction("STORY", "Started Stage #" .. tostring(stageIdx))
                         notifyStateChanged()
@@ -748,7 +801,7 @@ function Loops.StartAll()
                 if not opts or opts.rushAuto ~= true then
                     Net.Fire("Setting", "opt", { "rushAuto", true })
                 end
-                if os.clock() - lastRushTry >= 10 then
+                if not Helpers.IsInSpecialMode() and (os.clock() - lastRushTry >= 10) then
                     lastRushTry = os.clock()
                     local rushId = "bijuu"
                     local brMod = GameData.Shared.BossRush
@@ -1555,7 +1608,7 @@ function UI.Build()
     addToggle(pCombat, "Auto Story", "เล่นเนื้อเรื่องต่อเนื่อง + กดเข้าด่านอัตโนมัติ", "AutoStory", function(on)
         local mode = (Config.State.StoryMode == "repeat") and "repeat" or true
         Net.Fire("Setting", "storyAuto", on and mode or false)
-        if on then
+        if on and not Helpers.IsInSpecialMode() then
             task.spawn(function()
                 local stageIdx = 1
                 local storyMod = GameData.Shared.Story
@@ -1569,6 +1622,7 @@ function UI.Build()
                 end
                 local okStart, resStart = Net.Invoke("Story", 3.5, "start", stageIdx, 1)
                 if okStart and type(resStart) == "table" and resStart.ok then
+                    Stats.BattleState.inStory = true
                     Stats.Counters.Fights += 1
                     logAction("STORY", "Started Stage #" .. tostring(stageIdx))
                     notifyStateChanged()
