@@ -1,0 +1,1526 @@
+--[[
+    ================================================================================
+    [KUYKUY HUB — ANIME PIXEL LEGENDS (PICXEL)]
+    Target Game: [UPD3] อนิเมะพิกเซลเลเจนด์
+    PlaceId: 127888232241302 | GameId (Universe): 10774764208
+    Repository: markrunerppl-boop/kuykuyza123
+    Loader: loadstring(game:HttpGet("https://raw.githubusercontent.com/markrunerppl-boop/kuykuyza123/main/script.lua?v=" .. tick()))()
+
+    Features:
+    - Real-Time Map Update Sync (Dynamic require of ReplicatedStorage.Shared.* + Attribute/Event Listeners)
+    - Persistent Config (Auto-Save & Auto-Resume last enabled toggles via writefile/readfile + memory fallback)
+    - Self-Contained Responsive UI (PC & Mobile Draggable + Floating Toggle + Circular Live Log)
+    - Isolated Session Guard (Zero overlap with other Kuykuy Hub scripts)
+    ================================================================================
+]]
+
+-- ============================================================================
+-- 0. SERVICES & ENVIRONMENT ISOLATION
+-- ============================================================================
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local VirtualUser = game:GetService("VirtualUser")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
+local SharedEnv = (getgenv and getgenv()) or _G
+
+-- Strict Game Guard: Prevent running on unintended maps
+local TARGET_PLACE_ID = 127888232241302
+local TARGET_GAME_ID = 10774764208
+
+local function isTargetGame()
+    if tonumber(game.PlaceId) == TARGET_PLACE_ID or tonumber(game.GameId) == TARGET_GAME_ID then
+        return true
+    end
+    local sharedFolder = ReplicatedStorage:FindFirstChild("Shared")
+    local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
+    if sharedFolder and remotesFolder then
+        if sharedFolder:FindFirstChild("Defs") and remotesFolder:FindFirstChild("Battle") and remotesFolder:FindFirstChild("WorldBoss") then
+            return true
+        end
+    end
+    return false
+end
+
+if not isTargetGame() then
+    warn("[Kuykuy Picxel] Skipped: Current place does not match Anime Pixel Legends.")
+    return
+end
+
+-- ============================================================================
+-- 1. CORE SESSION MANAGER (ISOLATED FROM OTHER SCRIPTS)
+-- ============================================================================
+local Core = {
+    Version = "1.0.0",
+    GuiName = "KuykuyHub_Picxel_UI",
+    ConfigFile = "KuykuyHub_Picxel_10774764208.json",
+    SessionId = HttpService:GenerateGUID(false),
+    Running = true,
+    Connections = {},
+}
+
+-- Cleanly terminate previous instance of THIS script only
+if type(SharedEnv._KuykuyPicxelCleanup) == "function" then
+    pcall(SharedEnv._KuykuyPicxelCleanup)
+end
+SharedEnv._KuykuyPicxelSessionId = Core.SessionId
+
+function Core.IsAlive()
+    return Core.Running and SharedEnv._KuykuyPicxelSessionId == Core.SessionId
+end
+
+function Core.TrackConn(conn)
+    if conn then
+        table.insert(Core.Connections, conn)
+    end
+    return conn
+end
+
+function Core.Cleanup()
+    Core.Running = false
+    for i = #Core.Connections, 1, -1 do
+        pcall(function()
+            Core.Connections[i]:Disconnect()
+        end)
+        Core.Connections[i] = nil
+    end
+    pcall(function()
+        RunService:Set3dRenderingEnabled(true)
+    end)
+    pcall(function()
+        local parentGui = (typeof(gethui) == "function" and gethui()) or CoreGui
+        local old1 = parentGui and parentGui:FindFirstChild(Core.GuiName)
+        if old1 then old1:Destroy() end
+        local pGui = LocalPlayer:FindFirstChild("PlayerGui")
+        local old2 = pGui and pGui:FindFirstChild(Core.GuiName)
+        if old2 then old2:Destroy() end
+    end)
+end
+
+SharedEnv._KuykuyPicxelCleanup = Core.Cleanup
+
+-- ============================================================================
+-- 2. STATS & CIRCULAR BUFFER LOGGING
+-- ============================================================================
+local Stats = {
+    Logs = {},
+    MaxLogs = 45,
+    OnLogUpdate = nil,
+    OnStateUpdate = nil,
+    PlayerData = {},
+    BattleState = {
+        state = "idle",
+        wave = 0,
+        best = 0,
+        speed = 1,
+        boss = false,
+        foes = 0,
+        team = 0,
+    },
+    LiveMap = {
+        FeaturedMythic = "N/A",
+        FeaturedNext = "N/A",
+        FeaturedEnds = 0,
+        ThemedEnds = 0,
+        UpdateStart = 0,
+        WorldBossUp = false,
+        WorldBossName = "WORLD BOSS",
+        DungeonActs = 4,
+        MaxSpeed = 2,
+        GuildShopCount = 0,
+        ArenaShopCount = 0,
+        LastSync = 0,
+    },
+    Counters = {
+        Claims = 0,
+        Rolls = 0,
+        Purchases = 0,
+        Fights = 0,
+        Hatches = 0,
+    },
+}
+
+local function logAction(category, message)
+    local line = string.format("[%s] [%s] %s", os.date("%H:%M:%S"), tostring(category), tostring(message))
+    table.insert(Stats.Logs, 1, line)
+    if #Stats.Logs > Stats.MaxLogs then
+        table.remove(Stats.Logs)
+    end
+    if type(Stats.OnLogUpdate) == "function" then
+        pcall(Stats.OnLogUpdate)
+    end
+end
+
+local function notifyStateChanged()
+    if type(Stats.OnStateUpdate) == "function" then
+        pcall(Stats.OnStateUpdate)
+    end
+end
+
+-- ============================================================================
+-- 3. CONFIG PERSISTENCE (AUTO-SAVE & AUTO-RESUME)
+-- ============================================================================
+local Config = {
+    Defaults = {
+        AutoBattle = false,
+        AutoMaxSpeed = false,
+        AutoStory = false,
+        StoryMode = "next", -- "next" | "repeat"
+        AutoRaid = false,
+        AutoBossRush = false,
+        AutoWorldBoss = false,
+        AutoSecretFight = false,
+        AutoDungeonSolo = false,
+        DungeonAct = 1,
+        AutoRevive = false,
+        ReviveMode = "again", -- "again" | "token"
+        AutoClaimAll = false,
+        AutoClaimDaily = false,
+        AutoTokenShopGuild = false,
+        AutoTokenShopArena = false,
+        AutoRoll = false,
+        RollCount = 10, -- 1 | 10 | 50
+        AutoHatchPet = false,
+        PetEggMode = "normal", -- "normal" | "beast"
+        AutoSellExtraPets = false,
+        AntiAFK = true,
+        Disable3DRender = false,
+        ActiveTab = "Home",
+        Minimized = false,
+    },
+    State = {},
+    _savePending = false,
+    StorageMode = "Memory",
+}
+
+local function shallowCopy(tbl)
+    local out = {}
+    for k, v in pairs(tbl) do
+        out[k] = v
+    end
+    return out
+end
+
+function Config.Load()
+    Config.State = shallowCopy(Config.Defaults)
+    local loaded = nil
+
+    if typeof(isfile) == "function" and typeof(readfile) == "function" then
+        local okFile, exists = pcall(isfile, Core.ConfigFile)
+        if okFile and exists then
+            local okRead, raw = pcall(readfile, Core.ConfigFile)
+            if okRead and type(raw) == "string" and #raw > 2 then
+                local okDec, dec = pcall(function()
+                    return HttpService:JSONDecode(raw)
+                end)
+                if okDec and type(dec) == "table" then
+                    loaded = dec
+                    Config.StorageMode = "File"
+                end
+            end
+        end
+    end
+
+    if not loaded and type(SharedEnv._KuykuyPicxelConfigCache) == "table" then
+        loaded = SharedEnv._KuykuyPicxelConfigCache
+        Config.StorageMode = "Memory"
+    end
+
+    if type(loaded) == "table" then
+        for k, defaultVal in pairs(Config.Defaults) do
+            if loaded[k] ~= nil and type(loaded[k]) == type(defaultVal) then
+                Config.State[k] = loaded[k]
+            end
+        end
+    end
+end
+
+function Config.SaveImmediate()
+    SharedEnv._KuykuyPicxelConfigCache = shallowCopy(Config.State)
+    if typeof(writefile) == "function" then
+        local okEnc, encoded = pcall(function()
+            return HttpService:JSONEncode(Config.State)
+        end)
+        if okEnc and type(encoded) == "string" then
+            local okWrite = pcall(writefile, Core.ConfigFile, encoded)
+            if okWrite then
+                Config.StorageMode = "File"
+                return true
+            end
+        end
+    end
+    Config.StorageMode = "Memory"
+    return false
+end
+
+function Config.Save()
+    if Config._savePending then return end
+    Config._savePending = true
+    task.delay(0.35, function()
+        Config._savePending = false
+        if Core.IsAlive() then
+            Config.SaveImmediate()
+        end
+    end)
+end
+
+function Config.Set(key, value)
+    if Config.State[key] == value then return end
+    Config.State[key] = value
+    Config.Save()
+end
+
+function Config.Reset()
+    Config.State = shallowCopy(Config.Defaults)
+    Config.SaveImmediate()
+end
+
+Config.Load()
+
+-- ============================================================================
+-- 4. SAFE NETWORK LAYER (DYNAMIC RESOLVER + TIMEOUT GUARD)
+-- ============================================================================
+local Net = {
+    RemotesFolder = ReplicatedStorage:WaitForChild("Remotes", 10),
+    Cache = {},
+}
+
+function Net.Get(name)
+    local cached = Net.Cache[name]
+    if cached and cached.Parent then
+        return cached
+    end
+    if not Net.RemotesFolder or not Net.RemotesFolder.Parent then
+        Net.RemotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
+    end
+    if not Net.RemotesFolder then return nil end
+    local found = Net.RemotesFolder:FindFirstChild(name)
+    if found then
+        Net.Cache[name] = found
+    end
+    return found
+end
+
+function Net.Fire(name, ...)
+    local remote = Net.Get(name)
+    if not remote or not remote:IsA("RemoteEvent") then
+        return false, "RemoteEvent not found: " .. tostring(name)
+    end
+    local args = table.pack(...)
+    local ok, err = pcall(function()
+        remote:FireServer(table.unpack(args, 1, args.n))
+    end)
+    return ok, err
+end
+
+function Net.Invoke(name, timeoutSec, ...)
+    local remote = Net.Get(name)
+    if not remote or not remote:IsA("RemoteFunction") then
+        return false, "RemoteFunction not found: " .. tostring(name)
+    end
+    local limit = tonumber(timeoutSec) or 3.5
+    local args = table.pack(...)
+    local done = false
+    local callOk = false
+    local callRes = nil
+
+    task.spawn(function()
+        local ok, res = pcall(function()
+            return remote:InvokeServer(table.unpack(args, 1, args.n))
+        end)
+        callOk = ok
+        callRes = res
+        done = true
+    end)
+
+    local startT = os.clock()
+    while not done and (os.clock() - startT) < limit do
+        task.wait(0.05)
+    end
+
+    if not done then
+        return false, "Timeout (" .. tostring(limit) .. "s): " .. tostring(name)
+    end
+    return callOk, callRes
+end
+
+-- ============================================================================
+-- 5. REAL-TIME DYNAMIC GAME DATA LOADER (AUTO-ADAPTS TO MAP UPDATES)
+-- ============================================================================
+local GameData = {
+    Shared = {},
+    Client = {},
+    KnownCodes = {
+        "SORRYRESET!",
+        "20KCCU",
+    },
+}
+
+local function safeRequire(parent, name)
+    if not parent then return nil end
+    local mod = parent:FindFirstChild(name)
+    if not mod or not mod:IsA("ModuleScript") then return nil end
+    local ok, res = pcall(require, mod)
+    if ok and type(res) == "table" then
+        return res
+    end
+    return nil
+end
+
+function GameData.Refresh()
+    local sharedFolder = ReplicatedStorage:FindFirstChild("Shared")
+    local clientFolder = ReplicatedStorage:FindFirstChild("Client")
+
+    GameData.Shared.Defs = safeRequire(sharedFolder, "Defs")
+    GameData.Shared.Dungeon = safeRequire(sharedFolder, "Dungeon")
+    GameData.Shared.BossRush = safeRequire(sharedFolder, "BossRush")
+    GameData.Shared.WorldBoss = safeRequire(sharedFolder, "WorldBoss")
+    GameData.Shared.TokenShop = safeRequire(sharedFolder, "TokenShop")
+    GameData.Shared.Pets = safeRequire(sharedFolder, "Pets")
+    GameData.Shared.World = safeRequire(sharedFolder, "World")
+
+    GameData.Client.PetsUI = safeRequire(clientFolder, "PetsUI")
+    GameData.Client.BannerUI = safeRequire(clientFolder, "BannerUI")
+
+    -- Read Real-Time Attributes from ReplicatedStorage
+    Stats.LiveMap.FeaturedMythic = tostring(ReplicatedStorage:GetAttribute("FeaturedMythic") or "N/A")
+    Stats.LiveMap.FeaturedNext = tostring(ReplicatedStorage:GetAttribute("FeaturedNext") or "N/A")
+    Stats.LiveMap.FeaturedEnds = tonumber(ReplicatedStorage:GetAttribute("FeaturedEnds")) or 0
+    Stats.LiveMap.ThemedEnds = tonumber(ReplicatedStorage:GetAttribute("ThemedEnds")) or 0
+    Stats.LiveMap.UpdateStart = tonumber(ReplicatedStorage:GetAttribute("UpdateStart")) or 0
+
+    -- Read Dynamic Module Constants (adapts automatically when game updates)
+    if GameData.Shared.Dungeon then
+        Stats.LiveMap.DungeonActs = tonumber(GameData.Shared.Dungeon.Acts) or 4
+    end
+
+    if GameData.Shared.WorldBoss then
+        Stats.LiveMap.WorldBossName = tostring(GameData.Shared.WorldBoss.Name or "WORLD BOSS")
+        if type(GameData.Shared.WorldBoss.Up) == "function" then
+            local okUp, isUp = pcall(GameData.Shared.WorldBoss.Up)
+            if okUp then
+                Stats.LiveMap.WorldBossUp = isUp == true
+            end
+        end
+    end
+
+    if GameData.Shared.Defs and type(GameData.Shared.Defs.MaxSpeed) == "function" then
+        local okSpd, maxSpd = pcall(GameData.Shared.Defs.MaxSpeed, Stats.PlayerData)
+        if okSpd and tonumber(maxSpd) then
+            Stats.LiveMap.MaxSpeed = tonumber(maxSpd)
+        end
+    end
+
+    if GameData.Shared.TokenShop and type(GameData.Shared.TokenShop.Shops) == "table" then
+        local gShop = GameData.Shared.TokenShop.Shops.guild
+        local aShop = GameData.Shared.TokenShop.Shops.arena
+        Stats.LiveMap.GuildShopCount = (gShop and type(gShop.items) == "table") and #gShop.items or 0
+        Stats.LiveMap.ArenaShopCount = (aShop and type(aShop.items) == "table") and #aShop.items or 0
+    end
+
+    Stats.LiveMap.LastSync = os.time()
+    notifyStateChanged()
+end
+
+-- ============================================================================
+-- 6. HELPERS
+-- ============================================================================
+local Helpers = {}
+
+function Helpers.FormatNumber(n)
+    local num = tonumber(n)
+    if not num then return tostring(n or 0) end
+    if num >= 1e9 then
+        return string.format("%.2fB", num / 1e9)
+    elseif num >= 1e6 then
+        return string.format("%.2fM", num / 1e6)
+    elseif num >= 1e3 then
+        return string.format("%.1fK", num / 1e3)
+    end
+    return tostring(math.floor(num))
+end
+
+function Helpers.FormatCountdown(unixTarget)
+    local t = tonumber(unixTarget) or 0
+    if t <= 0 then return "--:--" end
+    local diff = math.max(0, math.floor(t - os.time()))
+    local h = math.floor(diff / 3600)
+    local m = math.floor((diff % 3600) / 60)
+    local s = diff % 60
+    if h > 0 then
+        return string.format("%dh %02dm %02ds", h, m, s)
+    end
+    return string.format("%02dm %02ds", m, s)
+end
+
+function Helpers.CountKeys(tbl)
+    if type(tbl) ~= "table" then return 0 end
+    local c = 0
+    for _ in pairs(tbl) do
+        c += 1
+    end
+    return c
+end
+
+function Helpers.GetSafeMaxSpeed()
+    local maxSpd = Stats.LiveMap.MaxSpeed or 2
+    if GameData.Shared.Defs and type(GameData.Shared.Defs.MaxSpeed) == "function" then
+        local ok, spd = pcall(GameData.Shared.Defs.MaxSpeed, Stats.PlayerData)
+        if ok and tonumber(spd) and tonumber(spd) >= 1 then
+            maxSpd = tonumber(spd)
+            Stats.LiveMap.MaxSpeed = maxSpd
+        end
+    end
+    return maxSpd
+end
+
+function Helpers.RedeemCode(codeText)
+    local clean = tostring(codeText or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if clean == "" then
+        logAction("CODE", "Empty code skipped")
+        return false
+    end
+    local ok, res = Net.Invoke("Code", 3.5, clean)
+    if ok and type(res) == "table" then
+        if res.ok then
+            logAction("CODE", "Redeemed: " .. clean)
+            return true
+        else
+            logAction("CODE", clean .. " -> " .. tostring(res.msg or "Invalid"))
+            return false
+        end
+    end
+    logAction("CODE", "Failed: " .. tostring(res))
+    return false
+end
+
+function Helpers.ClaimAllNow()
+    local ok, res = Net.Invoke("Claim", 3.5, "all")
+    if ok and type(res) == "table" and res.ok then
+        Stats.Counters.Claims += 1
+        local gems = (type(res.reward) == "table" and res.reward.gems) or 0
+        logAction("CLAIM", "Claimed ALL (+" .. Helpers.FormatNumber(gems) .. " Gems)")
+        notifyStateChanged()
+        return true
+    end
+    return false
+end
+
+function Helpers.ClaimDailyNow()
+    local ok, res = Net.Invoke("Claim", 3.5, "daily")
+    if ok and type(res) == "table" and res.ok then
+        Stats.Counters.Claims += 1
+        logAction("CLAIM", "Claimed Daily Reward")
+        notifyStateChanged()
+        return true
+    end
+    return false
+end
+
+-- ============================================================================
+-- 7. REAL-TIME LISTENERS (DATA, BATTLE, ATTRIBUTES, REMOTES)
+-- ============================================================================
+local function bindRealtimeListeners()
+    -- 1. Live PlayerData Listener
+    local dataRemote = Net.Get("Data")
+    if dataRemote and dataRemote:IsA("RemoteEvent") then
+        Core.TrackConn(dataRemote.OnClientEvent:Connect(function(payload)
+            if not Core.IsAlive() then return end
+            if type(payload) == "table" then
+                for k, v in pairs(payload) do
+                    Stats.PlayerData[k] = v
+                end
+                notifyStateChanged()
+            end
+        end))
+    end
+
+    -- 2. Live Battle State Listener
+    local battleRemote = Net.Get("Battle")
+    if battleRemote and battleRemote:IsA("RemoteEvent") then
+        Core.TrackConn(battleRemote.OnClientEvent:Connect(function(kind, payload)
+            if not Core.IsAlive() then return end
+            if kind == "state" and type(payload) == "table" then
+                Stats.BattleState.state = tostring(payload.state or "idle")
+                Stats.BattleState.wave = tonumber(payload.wave) or Stats.BattleState.wave
+                Stats.BattleState.best = tonumber(payload.best) or Stats.BattleState.best
+                Stats.BattleState.speed = tonumber(payload.speed) or Stats.BattleState.speed
+                Stats.BattleState.boss = payload.boss == true
+                Stats.BattleState.foes = Helpers.CountKeys(payload.foes)
+                Stats.BattleState.team = Helpers.CountKeys(payload.team)
+                notifyStateChanged()
+            end
+        end))
+    end
+
+    -- 3. Live ReplicatedStorage Attribute Listeners (Auto-Adapts on Map/Banner Updates)
+    local repAttrs = { "FeaturedMythic", "FeaturedNext", "FeaturedEnds", "ThemedEnds", "UpdateStart" }
+    for _, attrName in ipairs(repAttrs) do
+        Core.TrackConn(ReplicatedStorage:GetAttributeChangedSignal(attrName):Connect(function()
+            if not Core.IsAlive() then return end
+            local val = ReplicatedStorage:GetAttribute(attrName)
+            Stats.LiveMap[attrName] = val
+            if attrName == "UpdateStart" or attrName == "FeaturedMythic" then
+                logAction("SYNC", "Map update/banner shift detected: " .. attrName .. "=" .. tostring(val))
+                GameData.Refresh()
+            else
+                notifyStateChanged()
+            end
+        end))
+    end
+
+    -- 4. Live LocalPlayer Attribute Listeners
+    local lpAttrs = { "Level", "Power", "Spirit", "VIP" }
+    for _, attrName in ipairs(lpAttrs) do
+        Core.TrackConn(LocalPlayer:GetAttributeChangedSignal(attrName):Connect(function()
+            if not Core.IsAlive() then return end
+            notifyStateChanged()
+        end))
+    end
+
+    -- 5. Dynamic Remote Addition Listener
+    if Net.RemotesFolder then
+        Core.TrackConn(Net.RemotesFolder.ChildAdded:Connect(function(child)
+            if not Core.IsAlive() then return end
+            Net.Cache[child.Name] = child
+            logAction("SYNC", "Detected new remote: " .. child.Name)
+        end))
+    end
+
+    -- 6. Anti-AFK Layer 1 (Roblox 20m Idled Event)
+    Core.TrackConn(LocalPlayer.Idled:Connect(function()
+        if not Core.IsAlive() or not Config.State.AntiAFK then return end
+        pcall(function()
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton2(Vector2.new(0, 0))
+        end)
+    end))
+end
+
+-- ============================================================================
+-- 8. AUTOMATED LOOPS (SEPARATE task.spawn WORKERS)
+-- ============================================================================
+local Loops = {}
+
+function Loops.StartAll()
+    -- Loop 1: Anti-AFK Heartbeat & 3D Render Manager
+    task.spawn(function()
+        local lastRenderState = nil
+        local lastAfkTick = os.clock()
+        while Core.IsAlive() do
+            local want3D = not Config.State.Disable3DRender
+            if lastRenderState ~= want3D then
+                lastRenderState = want3D
+                pcall(function()
+                    RunService:Set3dRenderingEnabled(want3D)
+                end)
+            end
+
+            if Config.State.AntiAFK and (os.clock() - lastAfkTick >= 45) then
+                lastAfkTick = os.clock()
+                pcall(function()
+                    VirtualUser:CaptureController()
+                    VirtualUser:ClickButton2(Vector2.new(0, 0))
+                end)
+            end
+
+            task.wait(1)
+        end
+    end)
+
+    -- Loop 2: Combat Settings Sync (Auto Battle, Max Speed, Story Auto, Raid Auto, Boss Rush Auto)
+    task.spawn(function()
+        while Core.IsAlive() do
+            local pData = Stats.PlayerData
+
+            if Config.State.AutoBattle then
+                if pData.auto ~= true then
+                    Net.Fire("Setting", "auto", true)
+                end
+                if pData.hold == true then
+                    Net.Fire("Setting", "hold", false)
+                end
+            end
+
+            if Config.State.AutoMaxSpeed then
+                local targetSpd = Helpers.GetSafeMaxSpeed()
+                if tonumber(pData.speed) ~= targetSpd and tonumber(Stats.BattleState.speed) ~= targetSpd then
+                    Net.Fire("Setting", "speed", targetSpd)
+                end
+            end
+
+            if Config.State.AutoStory then
+                local wantStory = (Config.State.StoryMode == "repeat") and "repeat" or true
+                if pData.storyAuto ~= wantStory then
+                    Net.Fire("Setting", "storyAuto", wantStory)
+                end
+            end
+
+            if Config.State.AutoRaid then
+                if pData.raidAuto ~= true then
+                    Net.Fire("Setting", "raidAuto", true)
+                end
+            end
+
+            if Config.State.AutoBossRush then
+                local opts = type(pData.opts) == "table" and pData.opts or nil
+                if not opts or opts.rushAuto ~= true then
+                    Net.Fire("Setting", "opt", { "rushAuto", true })
+                end
+            end
+
+            task.wait(2.5)
+        end
+    end)
+
+    -- Loop 3: Active Modes (WorldBoss, Secret Fight, Dungeon Solo, Auto Revive)
+    task.spawn(function()
+        while Core.IsAlive() do
+            if Config.State.AutoWorldBoss then
+                local wbUp = true
+                if GameData.Shared.WorldBoss and type(GameData.Shared.WorldBoss.Up) == "function" then
+                    local okUp, resUp = pcall(GameData.Shared.WorldBoss.Up)
+                    if okUp then
+                        wbUp = resUp == true
+                        Stats.LiveMap.WorldBossUp = wbUp
+                    end
+                end
+                if wbUp then
+                    local okWb, resWb = Net.Invoke("WorldBoss", 3.5, "fight")
+                    if okWb and type(resWb) == "table" and resWb.ok then
+                        Stats.Counters.Fights += 1
+                        logAction("WBOSS", "Joined World Boss fight")
+                        notifyStateChanged()
+                    end
+                end
+            end
+
+            if Config.State.AutoSecretFight then
+                local okSec, resSec = Net.Invoke("Secret", 3.5, "fight")
+                if okSec and type(resSec) == "table" and resSec.ok then
+                    Stats.Counters.Fights += 1
+                    logAction("SECRET", "Started Secret Fight")
+                    notifyStateChanged()
+                end
+            end
+
+            if Config.State.AutoDungeonSolo then
+                local act = math.clamp(tonumber(Config.State.DungeonAct) or 1, 1, Stats.LiveMap.DungeonActs or 4)
+                local okDng, resDng = Net.Invoke("Dungeon", 3.5, "solo", act)
+                if okDng and type(resDng) == "table" and resDng.ok then
+                    Stats.Counters.Fights += 1
+                    logAction("DUNGEON", "Started Solo Dungeon Act " .. tostring(act))
+                    notifyStateChanged()
+                end
+            end
+
+            if Config.State.AutoRevive then
+                local mode = (Config.State.ReviveMode == "token") and "token" or "again"
+                local okRev, resRev = Net.Invoke("Revive", 3.0, mode)
+                if okRev and type(resRev) == "table" and resRev.ok then
+                    logAction("REVIVE", "Triggered Revive (" .. mode .. ")")
+                end
+            end
+
+            task.wait(5)
+        end
+    end)
+
+    -- Loop 4: Rewards & Dynamic TokenShop Auto-Buyer
+    task.spawn(function()
+        while Core.IsAlive() do
+            if Config.State.AutoClaimAll then
+                Helpers.ClaimAllNow()
+                task.wait(0.6)
+            end
+
+            if Config.State.AutoClaimDaily then
+                Helpers.ClaimDailyNow()
+                task.wait(0.6)
+            end
+
+            local tokenShopMod = GameData.Shared.TokenShop
+            if tokenShopMod and type(tokenShopMod.Shops) == "table" then
+                local shopList = {}
+                if Config.State.AutoTokenShopGuild then
+                    table.insert(shopList, "guild")
+                end
+                if Config.State.AutoTokenShopArena then
+                    table.insert(shopList, "arena")
+                end
+
+                for _, shopId in ipairs(shopList) do
+                    local shopDef = tokenShopMod.Shops[shopId]
+                    if shopDef and type(shopDef.items) == "table" then
+                        for _, item in ipairs(shopDef.items) do
+                            if not Core.IsAlive() then break end
+                            if item and item.id then
+                                local canBuy = true
+                                if type(tokenShopMod.Left) == "function" then
+                                    local okLeft, left = pcall(tokenShopMod.Left, Stats.PlayerData, shopId, item.id)
+                                    if okLeft and tonumber(left) and tonumber(left) <= 0 then
+                                        canBuy = false
+                                    end
+                                end
+                                if canBuy then
+                                    local okBuy, resBuy = Net.Invoke("TokenShop", 3.5, "buy", shopId, item.id)
+                                    if okBuy and type(resBuy) == "table" and resBuy.ok then
+                                        Stats.Counters.Purchases += 1
+                                        logAction("SHOP", string.format("Bought [%s] %s", shopId, tostring(item.name or item.id)))
+                                        notifyStateChanged()
+                                        task.wait(0.35)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+
+            task.wait(8)
+        end
+    end)
+
+    -- Loop 5: Auto Roll / Summon (Dynamic SummonWait & Banner Tier)
+    task.spawn(function()
+        while Core.IsAlive() do
+            if Config.State.AutoRoll then
+                local count = tonumber(Config.State.RollCount) or 10
+                local waitGap = 1.2
+                if GameData.Shared.Defs and type(GameData.Shared.Defs.SummonWait) == "function" then
+                    local okW, w = pcall(GameData.Shared.Defs.SummonWait, count)
+                    if okW and tonumber(w) then
+                        waitGap = math.max(0.4, tonumber(w))
+                    end
+                end
+
+                local tierId = nil
+                if GameData.Client.BannerUI and type(GameData.Client.BannerUI.TierId) == "function" then
+                    local okT, tid = pcall(GameData.Client.BannerUI.TierId)
+                    if okT then tierId = tid end
+                end
+
+                local okRoll, resRoll = Net.Invoke("Roll", 4.0, count, nil, nil, nil, tierId)
+                if okRoll and type(resRoll) == "table" and resRoll.ok then
+                    Stats.Counters.Rolls += count
+                    logAction("ROLL", "Summoned x" .. tostring(count))
+                    notifyStateChanged()
+                end
+                task.wait(waitGap)
+            else
+                task.wait(0.6)
+            end
+        end
+    end)
+
+    -- Loop 6: Auto Pets (Hatch & Sell Extras via Dynamic PetsUI / Pet Remote)
+    task.spawn(function()
+        while Core.IsAlive() do
+            if Config.State.AutoHatchPet then
+                local eggMode = (Config.State.PetEggMode == "beast") and "beast" or nil
+                local hatchQty = (GameData.Shared.Pets and tonumber(GameData.Shared.Pets.HatchMany)) or 10
+                if GameData.Client.PetsUI and type(GameData.Client.PetsUI.Hatch) == "function" then
+                    local okH = pcall(GameData.Client.PetsUI.Hatch, hatchQty, eggMode)
+                    if okH then
+                        Stats.Counters.Hatches += 1
+                        logAction("PET", "Hatched x" .. tostring(hatchQty) .. " (" .. tostring(eggMode or "normal") .. ")")
+                        notifyStateChanged()
+                    end
+                else
+                    local actionName = (eggMode == "beast") and "hatchbeast" or "hatch"
+                    local okP, resP = Net.Invoke("Pet", 3.5, actionName, hatchQty)
+                    if okP and type(resP) == "table" and resP.ok then
+                        Stats.Counters.Hatches += 1
+                        logAction("PET", "Hatched via Remote (" .. actionName .. ")")
+                        notifyStateChanged()
+                    end
+                end
+                task.wait(2.5)
+            end
+
+            if Config.State.AutoSellExtraPets then
+                if GameData.Client.PetsUI and type(GameData.Client.PetsUI.SellExtras) == "function" then
+                    pcall(GameData.Client.PetsUI.SellExtras)
+                    logAction("PET", "Triggered Sell Extra Pets")
+                end
+                task.wait(4)
+            end
+
+            task.wait(1)
+        end
+    end)
+
+    -- Loop 7: Periodic Real-Time Map Data & Countdown Refresh
+    task.spawn(function()
+        while Core.IsAlive() do
+            if os.time() - (Stats.LiveMap.LastSync or 0) >= 60 then
+                GameData.Refresh()
+            else
+                notifyStateChanged()
+            end
+            task.wait(1)
+        end
+    end)
+end
+
+-- ============================================================================
+-- 9. SELF-CONTAINED RESPONSIVE UI (KUYKUY HUB THEME)
+-- ============================================================================
+local UI = {
+    Root = nil,
+    MainFrame = nil,
+    FloatBtn = nil,
+    Pages = {},
+    TabButtons = {},
+    RefreshCallbacks = {},
+    Theme = {
+        Bg = Color3.fromRGB(16, 19, 28),
+        Sidebar = Color3.fromRGB(22, 26, 38),
+        Card = Color3.fromRGB(28, 33, 48),
+        CardHover = Color3.fromRGB(36, 42, 60),
+        Accent = Color3.fromRGB(56, 189, 248),
+        AccentDark = Color3.fromRGB(24, 96, 140),
+        Success = Color3.fromRGB(34, 197, 94),
+        Danger = Color3.fromRGB(239, 68, 68),
+        Text = Color3.fromRGB(240, 244, 250),
+        SubText = Color3.fromRGB(148, 163, 184),
+        Stroke = Color3.fromRGB(48, 56, 78),
+    },
+}
+
+local function makeCorner(parent, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius or 8)
+    c.Parent = parent
+    return c
+end
+
+local function makeStroke(parent, color, thickness)
+    local s = Instance.new("UIStroke")
+    s.Color = color or UI.Theme.Stroke
+    s.Thickness = thickness or 1
+    s.Parent = parent
+    return s
+end
+
+local function makeDraggable(dragHandle, targetFrame)
+    local dragging = false
+    local dragStart, startPos
+
+    Core.TrackConn(dragHandle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = targetFrame.Position
+        end
+    end))
+
+    Core.TrackConn(UserInputService.InputChanged:Connect(function(input)
+        if not dragging then return end
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            local delta = input.Position - dragStart
+            targetFrame.Position = UDim2.new(
+                startPos.X.Scale, startPos.X.Offset + delta.X,
+                startPos.Y.Scale, startPos.Y.Offset + delta.Y
+            )
+        end
+    end))
+
+    Core.TrackConn(UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end))
+end
+
+local function addSectionHeader(parent, titleText)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -8, 0, 22)
+    lbl.BackgroundTransparency = 1
+    lbl.Font = Enum.Font.GothamBold
+    lbl.Text = "  " .. titleText
+    lbl.TextColor3 = UI.Theme.Accent
+    lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = parent
+    return lbl
+end
+
+local function addToggle(parent, title, subtitle, configKey, onChanged)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, -8, 0, 46)
+    row.BackgroundColor3 = UI.Theme.Card
+    row.Parent = parent
+    makeCorner(row, 8)
+    makeStroke(row, UI.Theme.Stroke, 1)
+
+    local titleLbl = Instance.new("TextLabel")
+    titleLbl.Size = UDim2.new(1, -76, 0, 20)
+    titleLbl.Position = UDim2.new(0, 12, 0, 6)
+    titleLbl.BackgroundTransparency = 1
+    titleLbl.Font = Enum.Font.GothamSemibold
+    titleLbl.Text = title
+    titleLbl.TextColor3 = UI.Theme.Text
+    titleLbl.TextSize = 13
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.Parent = row
+
+    local subLbl = Instance.new("TextLabel")
+    subLbl.Size = UDim2.new(1, -76, 0, 16)
+    subLbl.Position = UDim2.new(0, 12, 0, 25)
+    subLbl.BackgroundTransparency = 1
+    subLbl.Font = Enum.Font.Gotham
+    subLbl.Text = subtitle or ""
+    subLbl.TextColor3 = UI.Theme.SubText
+    subLbl.TextSize = 11
+    subLbl.TextXAlignment = Enum.TextXAlignment.Left
+    subLbl.Parent = row
+
+    local pill = Instance.new("TextButton")
+    pill.Size = UDim2.new(0, 46, 0, 24)
+    pill.Position = UDim2.new(1, -58, 0.5, -12)
+    pill.AutoButtonColor = false
+    pill.Text = ""
+    pill.Parent = row
+    makeCorner(pill, 12)
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.new(0, 18, 0, 18)
+    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    knob.Parent = pill
+    makeCorner(knob, 9)
+
+    local function syncVisual(instant)
+        local isOn = Config.State[configKey] == true
+        local targetColor = isOn and UI.Theme.Success or Color3.fromRGB(65, 74, 96)
+        local targetPos = isOn and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
+        if instant then
+            pill.BackgroundColor3 = targetColor
+            knob.Position = targetPos
+        else
+            TweenService:Create(pill, TweenInfo.new(0.15), { BackgroundColor3 = targetColor }):Play()
+            TweenService:Create(knob, TweenInfo.new(0.15), { Position = targetPos }):Play()
+        end
+    end
+
+    syncVisual(true)
+    table.insert(UI.RefreshCallbacks, function()
+        syncVisual(true)
+    end)
+
+    pill.MouseButton1Click:Connect(function()
+        local newVal = not (Config.State[configKey] == true)
+        Config.Set(configKey, newVal)
+        syncVisual(false)
+        logAction("CONFIG", title .. " -> " .. (newVal and "ON" or "OFF"))
+        if type(onChanged) == "function" then
+            pcall(onChanged, newVal)
+        end
+    end)
+
+    return row
+end
+
+local function addCycleSelector(parent, title, configKey, options, onChanged)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, -8, 0, 38)
+    row.BackgroundColor3 = UI.Theme.Card
+    row.Parent = parent
+    makeCorner(row, 8)
+    makeStroke(row, UI.Theme.Stroke, 1)
+
+    local titleLbl = Instance.new("TextLabel")
+    titleLbl.Size = UDim2.new(0.55, -12, 1, 0)
+    titleLbl.Position = UDim2.new(0, 12, 0, 0)
+    titleLbl.BackgroundTransparency = 1
+    titleLbl.Font = Enum.Font.GothamSemibold
+    titleLbl.Text = title
+    titleLbl.TextColor3 = UI.Theme.Text
+    titleLbl.TextSize = 12
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.Parent = row
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0.42, -12, 0, 26)
+    btn.Position = UDim2.new(0.58, 0, 0.5, -13)
+    btn.BackgroundColor3 = UI.Theme.AccentDark
+    btn.Font = Enum.Font.GothamBold
+    btn.TextColor3 = UI.Theme.Text
+    btn.TextSize = 12
+    btn.Parent = row
+    makeCorner(btn, 6)
+
+    local function syncText()
+        btn.Text = tostring(Config.State[configKey]) .. " ▸"
+    end
+    syncText()
+    table.insert(UI.RefreshCallbacks, syncText)
+
+    btn.MouseButton1Click:Connect(function()
+        local list = (type(options) == "function") and options() or options
+        if type(list) ~= "table" or #list == 0 then return end
+        local cur = Config.State[configKey]
+        local idx = 1
+        for i, v in ipairs(list) do
+            if v == cur then
+                idx = i
+                break
+            end
+        end
+        local nextVal = list[(idx % #list) + 1]
+        Config.Set(configKey, nextVal)
+        syncText()
+        logAction("CONFIG", title .. " -> " .. tostring(nextVal))
+        if type(onChanged) == "function" then
+            pcall(onChanged, nextVal)
+        end
+    end)
+
+    return row
+end
+
+local function addActionButton(parent, title, color, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -8, 0, 34)
+    btn.BackgroundColor3 = color or UI.Theme.AccentDark
+    btn.Font = Enum.Font.GothamBold
+    btn.Text = title
+    btn.TextColor3 = UI.Theme.Text
+    btn.TextSize = 13
+    btn.Parent = parent
+    makeCorner(btn, 8)
+    btn.MouseButton1Click:Connect(function()
+        pcall(callback)
+    end)
+    return btn
+end
+
+function UI.Build()
+    local parentGui = nil
+    pcall(function()
+        if typeof(gethui) == "function" then
+            parentGui = gethui()
+        else
+            parentGui = CoreGui
+        end
+    end)
+    if not parentGui then
+        parentGui = LocalPlayer:WaitForChild("PlayerGui", 10)
+    end
+
+    local old = parentGui:FindFirstChild(Core.GuiName)
+    if old then old:Destroy() end
+
+    local sg = Instance.new("ScreenGui")
+    sg.Name = Core.GuiName
+    sg.ResetOnSpawn = false
+    sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    sg.Parent = parentGui
+    UI.Root = sg
+
+    -- Main Window
+    local main = Instance.new("Frame")
+    main.Name = "MainWindow"
+    main.Size = UDim2.new(0, 560, 0, 390)
+    main.Position = UDim2.new(0.5, -280, 0.5, -195)
+    main.BackgroundColor3 = UI.Theme.Bg
+    main.Visible = not Config.State.Minimized
+    main.Parent = sg
+    makeCorner(main, 12)
+    makeStroke(main, UI.Theme.Accent, 1.2)
+    UI.MainFrame = main
+
+    -- Mobile-friendly auto scaling
+    local uiScale = Instance.new("UIScale")
+    local cam = workspace.CurrentCamera
+    if cam and cam.ViewportSize.X < 640 then
+        uiScale.Scale = math.clamp(cam.ViewportSize.X / 620, 0.65, 1)
+    end
+    uiScale.Parent = main
+
+    -- Top Header
+    local header = Instance.new("Frame")
+    header.Size = UDim2.new(1, 0, 0, 42)
+    header.BackgroundColor3 = UI.Theme.Sidebar
+    header.Parent = main
+    makeCorner(header, 12)
+
+    local headerTitle = Instance.new("TextLabel")
+    headerTitle.Size = UDim2.new(1, -130, 1, 0)
+    headerTitle.Position = UDim2.new(0, 14, 0, 0)
+    headerTitle.BackgroundTransparency = 1
+    headerTitle.Font = Enum.Font.GothamBlack
+    headerTitle.Text = "⚡ KUYKUY HUB  |  PICXEL LEGENDS"
+    headerTitle.TextColor3 = UI.Theme.Accent
+    headerTitle.TextSize = 14
+    headerTitle.TextXAlignment = Enum.TextXAlignment.Left
+    headerTitle.Parent = header
+
+    local minBtn = Instance.new("TextButton")
+    minBtn.Size = UDim2.new(0, 28, 0, 26)
+    minBtn.Position = UDim2.new(1, -68, 0.5, -13)
+    minBtn.BackgroundColor3 = UI.Theme.Card
+    minBtn.Font = Enum.Font.GothamBold
+    minBtn.Text = "—"
+    minBtn.TextColor3 = UI.Theme.Text
+    minBtn.TextSize = 14
+    minBtn.Parent = header
+    makeCorner(minBtn, 6)
+
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.Size = UDim2.new(0, 28, 0, 26)
+    closeBtn.Position = UDim2.new(1, -34, 0.5, -13)
+    closeBtn.BackgroundColor3 = UI.Theme.Danger
+    closeBtn.Font = Enum.Font.GothamBold
+    closeBtn.Text = "✕"
+    closeBtn.TextColor3 = UI.Theme.Text
+    closeBtn.TextSize = 13
+    closeBtn.Parent = header
+    makeCorner(closeBtn, 6)
+
+    makeDraggable(header, main)
+
+    -- Floating Toggle Button
+    local floatBtn = Instance.new("TextButton")
+    floatBtn.Name = "FloatingToggle"
+    floatBtn.Size = UDim2.new(0, 88, 0, 34)
+    floatBtn.Position = UDim2.new(0, 18, 0.25, 0)
+    floatBtn.BackgroundColor3 = UI.Theme.Sidebar
+    floatBtn.Font = Enum.Font.GothamBlack
+    floatBtn.Text = "⚡ PICXEL"
+    floatBtn.TextColor3 = UI.Theme.Accent
+    floatBtn.TextSize = 12
+    floatBtn.Visible = Config.State.Minimized
+    floatBtn.Parent = sg
+    makeCorner(floatBtn, 17)
+    makeStroke(floatBtn, UI.Theme.Accent, 1.5)
+    makeDraggable(floatBtn, floatBtn)
+    UI.FloatBtn = floatBtn
+
+    local function setMinimized(state)
+        main.Visible = not state
+        floatBtn.Visible = state
+        Config.Set("Minimized", state)
+    end
+
+    minBtn.MouseButton1Click:Connect(function()
+        setMinimized(true)
+    end)
+
+    floatBtn.MouseButton1Click:Connect(function()
+        setMinimized(false)
+    end)
+
+    closeBtn.MouseButton1Click:Connect(function()
+        Config.SaveImmediate()
+        Core.Cleanup()
+    end)
+
+    Core.TrackConn(UserInputService.InputBegan:Connect(function(input, gp)
+        if gp then return end
+        if input.KeyCode == Enum.KeyCode.RightControl then
+            setMinimized(main.Visible)
+        end
+    end))
+
+    -- Sidebar Tabs
+    local sidebar = Instance.new("Frame")
+    sidebar.Size = UDim2.new(0, 126, 1, -50)
+    sidebar.Position = UDim2.new(0, 8, 0, 46)
+    sidebar.BackgroundColor3 = UI.Theme.Sidebar
+    sidebar.Parent = main
+    makeCorner(sidebar, 10)
+
+    local sideList = Instance.new("UIListLayout")
+    sideList.Padding = UDim.new(0, 6)
+    sideList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    sideList.Parent = sidebar
+
+    local sidePad = Instance.new("UIPadding")
+    sidePad.PaddingTop = UDim.new(0, 8)
+    sidePad.Parent = sidebar
+
+    -- Content Container
+    local content = Instance.new("Frame")
+    content.Size = UDim2.new(1, -148, 1, -50)
+    content.Position = UDim2.new(0, 140, 0, 46)
+    content.BackgroundTransparency = 1
+    content.Parent = main
+
+    local tabDefs = {
+        { id = "Home", label = "🏠 Home" },
+        { id = "Combat", label = "⚔️ Combat" },
+        { id = "Summon", label = "🎲 Summon" },
+        { id = "PetsShop", label = "🐾 Pets & Shop" },
+        { id = "Settings", label = "⚙️ Settings" },
+    }
+
+    local function switchTab(tabId)
+        for id, page in pairs(UI.Pages) do
+            page.Visible = (id == tabId)
+        end
+        for id, btn in pairs(UI.TabButtons) do
+            local active = (id == tabId)
+            btn.BackgroundColor3 = active and UI.Theme.AccentDark or UI.Theme.Card
+            btn.TextColor3 = active and Color3.fromRGB(255, 255, 255) or UI.Theme.SubText
+        end
+        Config.Set("ActiveTab", tabId)
+    end
+
+    for _, def in ipairs(tabDefs) do
+        local tBtn = Instance.new("TextButton")
+        tBtn.Size = UDim2.new(1, -14, 0, 34)
+        tBtn.BackgroundColor3 = UI.Theme.Card
+        tBtn.Font = Enum.Font.GothamBold
+        tBtn.Text = def.label
+        tBtn.TextColor3 = UI.Theme.SubText
+        tBtn.TextSize = 12
+        tBtn.Parent = sidebar
+        makeCorner(tBtn, 8)
+        UI.TabButtons[def.id] = tBtn
+
+        local scroll = Instance.new("ScrollingFrame")
+        scroll.Size = UDim2.new(1, 0, 1, 0)
+        scroll.BackgroundTransparency = 1
+        scroll.BorderSizePixel = 0
+        scroll.ScrollBarThickness = 4
+        scroll.ScrollBarImageColor3 = UI.Theme.Accent
+        scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+        scroll.Visible = false
+        scroll.Parent = content
+
+        local layout = Instance.new("UIListLayout")
+        layout.Padding = UDim.new(0, 7)
+        layout.SortOrder = Enum.SortOrder.LayoutOrder
+        layout.Parent = scroll
+
+        UI.Pages[def.id] = scroll
+        tBtn.MouseButton1Click:Connect(function()
+            switchTab(def.id)
+        end)
+    end
+
+    -- ========================================================================
+    -- TAB 1: HOME (REAL-TIME DASHBOARD + LIVE LOGS)
+    -- ========================================================================
+    local pHome = UI.Pages.Home
+    addSectionHeader(pHome, "LIVE REAL-TIME STATUS (AUTO-SYNCED)")
+
+    local statusCard = Instance.new("Frame")
+    statusCard.Size = UDim2.new(1, -8, 0, 96)
+    statusCard.BackgroundColor3 = UI.Theme.Card
+    statusCard.Parent = pHome
+    makeCorner(statusCard, 8)
+    makeStroke(statusCard, UI.Theme.Stroke, 1)
+
+    local statusLbl = Instance.new("TextLabel")
+    statusLbl.Size = UDim2.new(1, -16, 1, -12)
+    statusLbl.Position = UDim2.new(0, 8, 0, 6)
+    statusLbl.BackgroundTransparency = 1
+    statusLbl.Font = Enum.Font.Code
+    statusLbl.TextColor3 = UI.Theme.Text
+    statusLbl.TextSize = 12
+    statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+    statusLbl.TextYAlignment = Enum.TextYAlignment.Top
+    statusLbl.TextWrapped = true
+    statusLbl.Parent = statusCard
+
+    addSectionHeader(pHome, "QUICK ACTIONS")
+    addActionButton(pHome, "🎁 Claim All Rewards (Now)", UI.Theme.Success, function()
+        Helpers.ClaimAllNow()
+    end)
+    addActionButton(pHome, "🔄 Force Sync Map Update Data", UI.Theme.AccentDark, function()
+        GameData.Refresh()
+        logAction("SYNC", "Manual map data refresh completed")
+    end)
+
+    addSectionHeader(pHome, "LIVE ACTIVITY LOG")
+    local logCard = Instance.new("Frame")
+    logCard.Size = UDim2.new(1, -8, 0, 118)
+    logCard.BackgroundColor3 = Color3.fromRGB(12, 15, 22)
+    logCard.Parent = pHome
+    makeCorner(logCard, 8)
+    makeStroke(logCard, UI.Theme.Stroke, 1)
+
+    local logLbl = Instance.new("TextLabel")
+    logLbl.Size = UDim2.new(1, -12, 1, -10)
+    logLbl.Position = UDim2.new(0, 6, 0, 5)
+    logLbl.BackgroundTransparency = 1
+    logLbl.Font = Enum.Font.Code
+    logLbl.TextColor3 = Color3.fromRGB(165, 243, 252)
+    logLbl.TextSize = 11
+    logLbl.TextXAlignment = Enum.TextXAlignment.Left
+    logLbl.TextYAlignment = Enum.TextYAlignment.Top
+    logLbl.TextWrapped = true
+    logLbl.Parent = logCard
+
+    Stats.OnLogUpdate = function()
+        local preview = {}
+        for i = 1, math.min(7, #Stats.Logs) do
+            table.insert(preview, Stats.Logs[i])
+        end
+        logLbl.Text = table.concat(preview, "\n")
+    end
+
+    Stats.OnStateUpdate = function()
+        local lv = LocalPlayer:GetAttribute("Level") or 0
+        local pwr = Helpers.FormatNumber(LocalPlayer:GetAttribute("Power") or 0)
+        local gems = Helpers.FormatNumber(Stats.PlayerData.gems or 0)
+        local ore = Helpers.FormatNumber(Stats.PlayerData.ore or 0)
+        local mythic = tostring(Stats.LiveMap.FeaturedMythic)
+        local nextM = tostring(Stats.LiveMap.FeaturedNext)
+        local endsIn = Helpers.FormatCountdown(Stats.LiveMap.FeaturedEnds)
+        local wbTxt = Stats.LiveMap.WorldBossUp and "UP" or "WAIT"
+
+        statusLbl.Text = string.format(
+            "Lv: %s | Power: %s | Gems: %s | Ore: %s\nWave: %d (%s) | Speed: %sx | Foes: %d\nBanner: %s -> %s (%s)\nWorldBoss: %s | Config: %s | Claims: %d",
+            tostring(lv), pwr, gems, ore,
+            Stats.BattleState.wave or 0, tostring(Stats.BattleState.state),
+            tostring(Stats.BattleState.speed or 1), Stats.BattleState.foes or 0,
+            mythic, nextM, endsIn,
+            wbTxt, Config.StorageMode, Stats.Counters.Claims
+        )
+    end
+
+    -- ========================================================================
+    -- TAB 2: COMBAT & MODES
+    -- ========================================================================
+    local pCombat = UI.Pages.Combat
+    addSectionHeader(pCombat, "BATTLE AUTOMATION")
+    addToggle(pCombat, "Auto Battle (Keep Active)", "เปิด Auto Fight และปลดล็อก Hold อัตโนมัติ", "AutoBattle", function(on)
+        Net.Fire("Setting", "auto", on)
+    end)
+    addToggle(pCombat, "Auto Max Speed", "ปรับความเร็วสูงสุดตามสิทธิ์ของแมพอัตโนมัติ", "AutoMaxSpeed", function(on)
+        if on then
+            Net.Fire("Setting", "speed", Helpers.GetSafeMaxSpeed())
+        end
+    end)
+    addToggle(pCombat, "Auto Story", "เล่นเนื้อเรื่องต่อเนื่องตามโหมดที่เลือก", "AutoStory", function(on)
+        local mode = (Config.State.StoryMode == "repeat") and "repeat" or true
+        Net.Fire("Setting", "storyAuto", on and mode or false)
+    end)
+    addCycleSelector(pCombat, "Story Mode", "StoryMode", { "next", "repeat" }, function(val)
+        if Config.State.AutoStory then
+            Net.Fire("Setting", "storyAuto", val == "repeat" and "repeat" or true)
+        end
+    end)
+    addToggle(pCombat, "Auto Raid", "เปิดระบบลง Raid อัตโนมัติ", "AutoRaid", function(on)
+        Net.Fire("Setting", "raidAuto", on)
+    end)
+    addToggle(pCombat, "Auto Boss Rush", "เปิดระบบ Boss Rush อัตโนมัติ", "AutoBossRush", function(on)
+        Net.Fire("Setting", "opt", { "rushAuto", on })
+    end)
+
+    addSectionHeader(pCombat, "ACTIVE BOSS & DUNGEON WORKERS")
+    addToggle(pCombat, "Auto World Boss", "เข้าร่วม World Boss ทันทีเมื่อบอสเกิด", "AutoWorldBoss")
+    addToggle(pCombat, "Auto Secret Fight", "เข้าต่อสู้ Secret Fight อัตโนมัติ", "AutoSecretFight")
+    addToggle(pCombat, "Auto Dungeon Solo", "ลง Dungeon โซโล่ตาม Act ที่เลือก", "AutoDungeonSolo")
+    addCycleSelector(pCombat, "Dungeon Act (Dynamic)", "DungeonAct", function()
+        local acts = {}
+        local total = math.max(1, tonumber(Stats.LiveMap.DungeonActs) or 4)
+        for i = 1, total do
+            table.insert(acts, i)
+        end
+        return acts
+    end)
+    addToggle(pCombat, "Auto Revive / Retry", "กดฟื้นคืนชีพหรือเริ่มรอบใหม่อัตโนมัติ", "AutoRevive")
+    addCycleSelector(pCombat, "Revive Mode", "ReviveMode", { "again", "token" })
+
+    -- ========================================================================
+    -- TAB 3: SUMMON & CODES
+    -- ========================================================================
+    local pSummon = UI.Pages.Summon
+    addSectionHeader(pSummon, "AUTO SUMMON (BANNER SYNCED)")
+    addToggle(pSummon, "Auto Roll / Summon", "สุ่มตามคูลดาวน์จริงจาก Shared.Defs.SummonWait", "AutoRoll")
+    addCycleSelector(pSummon, "Roll Quantity", "RollCount", { 1, 10, 50 })
+
+    addSectionHeader(pSummon, "PROMO CODE REDEEMER")
+    local codeBox = Instance.new("TextBox")
+    codeBox.Size = UDim2.new(1, -8, 0, 34)
+    codeBox.BackgroundColor3 = UI.Theme.Card
+    codeBox.Font = Enum.Font.Gotham
+    codeBox.PlaceholderText = "ใส่โค้ดอัปเดตใหม่ที่นี่..."
+    codeBox.Text = ""
+    codeBox.TextColor3 = UI.Theme.Text
+    codeBox.TextSize = 13
+    codeBox.ClearTextOnFocus = false
+    codeBox.Parent = pSummon
+    makeCorner(codeBox, 8)
+    makeStroke(codeBox, UI.Theme.Stroke, 1)
+
+    addActionButton(pSummon, "🎟️ Redeem Input Code", UI.Theme.AccentDark, function()
+        Helpers.RedeemCode(codeBox.Text)
+    end)
+    addActionButton(pSummon, "🎟️ Redeem Known Update Codes", UI.Theme.CardHover, function()
+        task.spawn(function()
+            for _, code in ipairs(GameData.KnownCodes) do
+                if not Core.IsAlive() then break end
+                Helpers.RedeemCode(code)
+                task.wait(0.45)
+            end
+        end)
+    end)
+
+    -- ========================================================================
+    -- TAB 4: PETS & TOKEN SHOP
+    -- ========================================================================
+    local pPets = UI.Pages.PetsShop
+    addSectionHeader(pPets, "PETS AUTOMATION")
+    addToggle(pPets, "Auto Hatch Eggs", "สุ่มไข่สัตว์เลี้ยงอัตโนมัติ (ดึงจำนวนจาก Shared.Pets)", "AutoHatchPet")
+    addCycleSelector(pPets, "Egg Type", "PetEggMode", { "normal", "beast" })
+    addToggle(pPets, "Auto Sell Extra Pets", "ขายสัตว์เลี้ยงตัวซ้ำอัตโนมัติป้องกันกระเป๋าเต็ม", "AutoSellExtraPets")
+
+    addSectionHeader(pPets, "REWARDS & DYNAMIC TOKEN SHOP")
+    addToggle(pPets, "Auto Claim All", "รับของรางวัลทั้งหมด (Bags/Quests/AFK) อัตโนมัติ", "AutoClaimAll")
+    addToggle(pPets, "Auto Claim Daily", "รับของรางวัลรายวันอัตโนมัติ", "AutoClaimDaily")
+    addToggle(pPets, "Auto Buy Guild TokenShop", "ดึงรายการสินค้าจาก Shared.TokenShop.Shops.guild อัตโนมัติ", "AutoTokenShopGuild")
+    addToggle(pPets, "Auto Buy Arena TokenShop", "ดึงรายการสินค้าจาก Shared.TokenShop.Shops.arena อัตโนมัติ", "AutoTokenShopArena")
+
+    -- ========================================================================
+    -- TAB 5: SETTINGS & CONFIG
+    -- ========================================================================
+    local pSet = UI.Pages.Settings
+    addSectionHeader(pSet, "PROTECTION & PERFORMANCE")
+    addToggle(pSet, "Anti-AFK (2-Layer)", "ป้องกันเด้งออกเมื่อเปิดฟาร์มทิ้งไว้", "AntiAFK")
+    addToggle(pSet, "Disable 3D Rendering", "ปิดภาพ 3D ลดกินเครื่องตอนเปิด AFK ยาว", "Disable3DRender")
+
+    addSectionHeader(pSet, "CONFIG PERSISTENCE")
+    addActionButton(pSet, "💾 Save Config Now", UI.Theme.Success, function()
+        local savedToFile = Config.SaveImmediate()
+        logAction("CONFIG", savedToFile and ("Saved to " .. Core.ConfigFile) or "Saved to Memory Cache")
+        notifyStateChanged()
+    end)
+    addActionButton(pSet, "♻️ Reset All Toggles to Default", UI.Theme.CardHover, function()
+        Config.Reset()
+        for _, fn in ipairs(UI.RefreshCallbacks) do
+            pcall(fn)
+        end
+        logAction("CONFIG", "Reset all settings to defaults")
+        notifyStateChanged()
+    end)
+    addActionButton(pSet, "🛑 Unload Script Cleanly", UI.Theme.Danger, function()
+        Config.SaveImmediate()
+        Core.Cleanup()
+    end)
+
+    -- Restore Last Active Tab
+    local startTab = UI.Pages[Config.State.ActiveTab] and Config.State.ActiveTab or "Home"
+    switchTab(startTab)
+end
+
+-- ============================================================================
+-- 10. BOOTSTRAP
+-- ============================================================================
+GameData.Refresh()
+bindRealtimeListeners()
+UI.Build()
+Loops.StartAll()
+
+logAction("INIT", "Loaded Picxel Legends v" .. Core.Version .. " | Config: " .. Config.StorageMode)
+notifyStateChanged()

@@ -168,6 +168,15 @@ local SupportedGames = {
         Category = "Simulator / Life",
         Path = "คนใต้/main.lua"
     },
+
+    -- --------------------------------------------------------------------
+    -- 🎮 14. อนิเมะพิกเซลเลเจนด์ (Anime Pixel Legends)
+    -- --------------------------------------------------------------------
+    [127888232241302] = {
+        Name = "[UPD3] อนิเมะพิกเซลเลเจนด์ (Anime Pixel Legends)",
+        Category = "Anime / RPG",
+        Path = "picxel/main.lua"
+    },
 }
 
 -- ฐานข้อมูลสำรองตาม GameId (Universe ID) เผื่อกรณีแมพมีห้องย่อย/ดันเจี้ยน/วาป
@@ -211,6 +220,11 @@ local SupportedUniverses = {
         Name = "คนใต้เนทีฟ - ชาวใต้แท้",
         Category = "Simulator / Life",
         Path = "คนใต้/main.lua"
+    },
+    [10774764208] = {
+        Name = "[UPD3] อนิเมะพิกเซลเลเจนด์ (Anime Pixel Legends)",
+        Category = "Anime / RPG",
+        Path = "picxel/main.lua"
     }
 }
 
@@ -294,6 +308,8 @@ task.spawn(function()
             gameInfo = SupportedGames[93898234979111]
         elseif (rep:FindFirstChild("Remotes") and rep.Remotes:FindFirstChild("Throw_Start")) or workspace:FindFirstChild("StarterArea") then
             gameInfo = SupportedGames[120219252362013]
+        elseif (rep:FindFirstChild("Shared") and rep.Shared:FindFirstChild("Defs") and rep:FindFirstChild("Remotes") and rep.Remotes:FindFirstChild("Battle") and rep.Remotes:FindFirstChild("WorldBoss")) then
+            gameInfo = SupportedGames[127888232241302]
         elseif (rep:FindFirstChild("Remotes") and (rep.Remotes:FindFirstChild("Towers") or rep.Remotes:FindFirstChild("DungeonParty") or rep.Remotes:FindFirstChild("Packs"))) or workspace:FindFirstChild("DungeonRoom") or workspace:FindFirstChild("Game") then
             gameInfo = SupportedGames[135412798316370] or SupportedGames[133151378618377]
         end
