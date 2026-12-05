@@ -172,6 +172,11 @@ local SupportedGames = {
 
 -- ฐานข้อมูลสำรองตาม GameId (Universe ID) เผื่อกรณีแมพมีห้องย่อย/ดันเจี้ยน/วาป
 local SupportedUniverses = {
+    [10770014246] = {
+        Name = "การต่อสู้อัตโนมัติของอนิเมะ (Anime Fight)",
+        Category = "Anime / Idle",
+        Path = "anime fight/main.lua"
+    },
     [10701622575] = {
         Name = "ขโมยแพ็คอนิเมะ (Steal Anime Packs)",
         Category = "Steal / Simulator",
