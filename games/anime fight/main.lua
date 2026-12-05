@@ -5142,10 +5142,10 @@ local function main()
 				Loops.PvpState.inMatch = true
 				Loops.PvpState.phase = "ban"
 				if not (Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
-				if os.clock() - Loops.PvpState.lastBanAt < 1.5 then return end
+				if os.clock() - Loops.PvpState.lastBanAt < 1.0 then return end
 				Loops.PvpState.lastBanAt = os.clock()
 				task.spawn(function()
-					task.wait(0.6)
+					task.wait(0.2)
 					if not (Core._alive and Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
 					local pvpReq = Net.Remote("PvpRequest")
 					if not (pvpReq and pvpReq:IsA("RemoteFunction")) then return end
@@ -5163,12 +5163,12 @@ local function main()
 				if payload.bannedMine then Loops.PvpState.banned[tostring(payload.bannedMine)] = true end
 				if payload.bannedTheirs then Loops.PvpState.banned[tostring(payload.bannedTheirs)] = true end
 				if not (Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
-				if os.clock() - Loops.PvpState.lastPickAt < 1.5 then return end
+				if os.clock() - Loops.PvpState.lastPickAt < 1.0 then return end
 				Loops.PvpState.lastPickAt = os.clock()
 				local roster = payload.roster
 				local roundNum = tonumber(payload.round) or 1
 				task.spawn(function()
-					task.wait(0.8)
+					task.wait(0.25)
 					if not (Core._alive and Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
 					local pvpReq = Net.Remote("PvpRequest")
 					if not (pvpReq and pvpReq:IsA("RemoteFunction")) then return end
@@ -5190,6 +5190,7 @@ local function main()
 				Loops.PvpState.inMatch = false
 				Loops.PvpState.phase = "ended"
 				Loops.PvpState.lastEndAt = os.clock()
+				Loops.lastPvpAt = 0
 				local resText = payload.draw and "DRAW" or (payload.won and "VICTORY" or "DEFEAT")
 				logAction("PVP", string.format("จบแมตช์ PvP (%s | RP: %s)", resText, tostring(payload.rp or "-")), payload.won == true)
 			end
@@ -5198,37 +5199,49 @@ local function main()
 
 	function Loops.AutoPvpTick()
 		Loops.BindPvpEvents()
-		if os.clock() - Loops.lastPvpAt < 2.5 then return end
-		local isPvp = LocalPlayer:GetAttribute("BattleKind") == "Pvp" or LocalPlayer:GetAttribute("PvpSide") ~= nil or LocalPlayer:GetAttribute("PvpMatch") == true
+		if os.clock() - Loops.lastPvpAt < 1.2 then return end
+		local isPvp = PlaceId == 128608990840351 or LocalPlayer:GetAttribute("BattleKind") == "Pvp" or LocalPlayer:GetAttribute("PvpSide") ~= nil or LocalPlayer:GetAttribute("PvpMatch") == true
 		local pg = LocalPlayer:FindFirstChild("PlayerGui")
 		local results = pg and pg:FindFirstChild("Results")
 		local endScreen = results and results:FindFirstChild("EndScreen")
 		if endScreen and endScreen:IsA("GuiObject") and endScreen.Visible and isPvp then
 			Loops.lastPvpAt = os.clock()
-			local pvpQueue = Net.Remote("PvpQueue") or Net.Remote("PvpMatch")
+			local pvpReq = Net.Remote("PvpRequest")
+			local leftFrame = endScreen:FindFirstChild("Left")
+			local buttonsFrame = leftFrame and leftFrame:FindFirstChild("Buttons")
+			local replayBtn = buttonsFrame and buttonsFrame:FindFirstChild("Replay")
+			local quitBtn = buttonsFrame and buttonsFrame:FindFirstChild("Quit")
 			if Core.Flags.AutoPvpReplay then
-				if pvpQueue and pvpQueue:IsA("RemoteEvent") then
-					pcall(function() pvpQueue:FireServer("Again") end)
-					logAction("PVP", "ส่งคำสั่งเล่น PvP ซ้ำ (Again)", true)
-				else
-					local pvpReq = Net.Remote("PvpRequest")
-					if pvpReq and pvpReq:IsA("RemoteFunction") then
-						Net.Invoke(pvpReq, "Queue")
-						logAction("PVP", "ส่งคำสั่งเข้าคิว PvP รอบใหม่ (Queue)", true)
-					else
-						local battleReq = Net.Remote("BattleRequest")
-						if battleReq then Net.Invoke(battleReq, "Replay") end
-						logAction("PVP", "ส่งคำสั่งเล่น PvP ซ้ำ (Replay)", true)
+				local canRematch = replayBtn and replayBtn:IsA("GuiObject") and replayBtn.Visible
+				if canRematch then
+					if firesignal and replayBtn:IsA("GuiButton") then
+						pcall(firesignal, replayBtn.Activated)
 					end
+					if pvpReq and pvpReq:IsA("RemoteFunction") then
+						local ok, res = Net.Invoke(pvpReq, "Rematch")
+						if ok and res ~= false then
+							logAction("PVP", "ส่งคำสั่งเล่น PvP อีกครั้ง (Rematch)", true)
+							return
+						end
+					end
+					logAction("PVP", "กดปุ่ม PLAY AGAIN อัตโนมัติ", true)
+				else
+					if firesignal and quitBtn and quitBtn:IsA("GuiButton") then
+						pcall(firesignal, quitBtn.Activated)
+					end
+					if pvpReq and pvpReq:IsA("RemoteFunction") then
+						Net.Invoke(pvpReq, "Return")
+					end
+					logAction("PVP", "กลับห้อง PvP เพื่อเข้าคิวใหม่ (Return)", true)
 				end
 			else
-				if pvpQueue and pvpQueue:IsA("RemoteEvent") then
-					pcall(function() pvpQueue:FireServer("Return") end)
-				else
-					local battleReq = Net.Remote("BattleRequest")
-					if battleReq then Net.Invoke(battleReq, "Quit") end
+				if firesignal and quitBtn and quitBtn:IsA("GuiButton") then
+					pcall(firesignal, quitBtn.Activated)
 				end
-				logAction("PVP", "ออกจากแมตช์ PvP", true)
+				if pvpReq and pvpReq:IsA("RemoteFunction") then
+					Net.Invoke(pvpReq, "Return")
+				end
+				logAction("PVP", "ออกจากหน้าผลลัพธ์ PvP (Return)", true)
 			end
 			return
 		end
@@ -5236,7 +5249,7 @@ local function main()
 		if Loops.PvpState.inMatch or LocalPlayer:GetAttribute("PvpMatch") == true then return end
 		if LocalPlayer:GetAttribute("PvpLocked") == true or LocalPlayer:GetAttribute("InBattle") == true then return end
 		-- Wait briefly after a match ends before re-queueing
-		if Loops.PvpState.lastEndAt > 0 and (os.clock() - Loops.PvpState.lastEndAt) < 4 then return end
+		if Loops.PvpState.lastEndAt > 0 and (os.clock() - Loops.PvpState.lastEndAt) < 1.5 then return end
 		-- Skip if already queued in UI
 		local raidUI = pg and pg:FindFirstChild("RaidUI")
 		local queuedFrame = raidUI and raidUI:FindFirstChild("Queued")
@@ -5266,7 +5279,7 @@ local function main()
 					root.CFrame = targetHitbox.CFrame + Vector3.new(0, 3, 0)
 					local pvpReq = Net.Remote("PvpRequest")
 					if pvpReq and pvpReq:IsA("RemoteFunction") then
-						task.wait(0.25)
+						task.wait(0.15)
 						Net.Invoke(pvpReq, "PadPlay")
 					end
 					logAction("PVP", "เข้าแท่นคิว PvP: " .. (rankedPad and "Ranked" or targetHitbox.Parent.Name), true)
@@ -5298,7 +5311,8 @@ local function main()
 	function Loops.StartAutoPvp()
 		Loops.BindPvpEvents()
 		if Core.Flags.AutoPvp then
-			Core:Loop("AutoPvp", "AutoPvp", 1.5, Loops.AutoPvpTick)
+			Loops.lastPvpAt = 0
+			Core:Loop("AutoPvp", "AutoPvp", 0.5, Loops.AutoPvpTick)
 		end
 	end
 
