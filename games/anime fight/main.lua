@@ -189,6 +189,7 @@ local function main()
 			SmartGearScope = "EquipTeamOnly",
 			AutoTravelPvp = false,
 			AutoPvp = false,
+			AutoPvpDraft = true,
 			AutoPvpReplay = true,
 			AutoBuyPvpShop = false,
 			AutoTravelBoss = false,
@@ -4960,9 +4961,245 @@ local function main()
 		end
 	end
 
+	Loops.PvpState = {
+		bound = false,
+		inMatch = false,
+		phase = "",
+		lastBanAt = 0,
+		lastPickAt = 0,
+		lastEndAt = 0,
+		banned = {},
+	}
+
+	Helpers.PvpBanPriority = {
+		"Tsunade",
+		"Frost Captain (Bankai)",
+		"Resurreccion",
+		"Vigeta",
+		"Adult Gon",
+		"Hollow Lord (Vasto)",
+	}
+
+	Helpers.PvpMetaTeams = {
+		-- Team 1 (94/100): Main Meta (Tank Revive + Full-Board Execute + Anti-Heal + Speed + Healer Revive)
+		{ name = "Team 1 (Main Meta)", units = { "Salter", "Gilgamesh", "Chainsaw Devil", "Joy Boy", "Bird Guy" } },
+		-- Team 2 (79/100): 2-Godly + 2-Bloodmoon (+9.45% TeamBonus)
+		{ name = "Team 2 (2-Godly Bonus)", units = { "Salter", "Gilgamesh", "Blossom", "Joy Boy", "Bird Guy" } },
+		-- Team 3 (94/100): Anti-Caster / Backup Meta
+		{ name = "Team 3 (Anti-Caster)", units = { "Salter", "Asta", "Sin of Pride", "Joy Boy", "Bird Guy" } },
+	}
+
+	Helpers.PvpFallbackPool = {
+		"Salter",
+		"Gilgamesh",
+		"Chainsaw Devil",
+		"Sin of Pride",
+		"Asta",
+		"Joy Boy",
+		"Blossom",
+		"Lamillion",
+		"Knight King (Excalibur)",
+		"Bird Guy",
+		"Ant Awakened",
+		"Gujo",
+		"Celeste",
+		"GreyBeard",
+		"Noruto (Six Paths)",
+		"King Crimsen",
+		"Lelouche",
+	}
+
+	function Helpers.GetPvpUnitCost(unitName, pvpCfg)
+		if type(pvpCfg) == "table" then
+			if type(pvpCfg.BudgetCostOverrides) == "table" and pvpCfg.BudgetCostOverrides[unitName] then
+				return tonumber(pvpCfg.BudgetCostOverrides[unitName]) or 0
+			end
+			local unitsFolder = ReplicatedStorage:FindFirstChild("Assets") and ReplicatedStorage.Assets:FindFirstChild("Units")
+			local model = unitsFolder and unitsFolder:FindFirstChild(unitName)
+			local rarity = model and tostring(model:GetAttribute("Rarity")) or nil
+			if rarity and type(pvpCfg.BudgetCostByRarity) == "table" and pvpCfg.BudgetCostByRarity[rarity] then
+				return tonumber(pvpCfg.BudgetCostByRarity[rarity]) or 0
+			end
+			if rarity and type(pvpCfg.CostByRarity) == "table" and pvpCfg.CostByRarity[rarity] then
+				return tonumber(pvpCfg.CostByRarity[rarity]) or 0
+			end
+		end
+		return 10
+	end
+
+	function Helpers.FindBestPvpUnitId(unitName, roster)
+		local bestId, bestScore = nil, -1
+		local function evalEntry(u)
+			if type(u) ~= "table" or u.name ~= unitName or type(u.id) ~= "string" then return end
+			local eqCnt = 0
+			if type(u.equip) == "table" then
+				for _ in pairs(u.equip) do eqCnt += 1 end
+			elseif type(u.items) == "table" then
+				for _ in pairs(u.items) do eqCnt += 1 end
+			end
+			local lv = tonumber(u.level) or 1
+			local stars = tonumber(u.stars) or 0
+			-- Prioritize 3/3 equipped units first, then highest level, then stars
+			local score = (eqCnt * 100000) + (lv * 100) + stars
+			if score > bestScore then
+				bestScore = score
+				bestId = u.id
+			end
+		end
+
+		if type(roster) == "table" and #roster > 0 then
+			-- Match roster IDs against Helpers.Inventory to read live equip counts
+			local invUnitsById = {}
+			if type(Helpers.Inventory) == "table" and type(Helpers.Inventory.units) == "table" then
+				for _, iu in pairs(Helpers.Inventory.units) do
+					if type(iu) == "table" and iu.id then invUnitsById[iu.id] = iu end
+				end
+			end
+			for _, ru in ipairs(roster) do
+				if type(ru) == "table" then
+					local merged = (ru.id and invUnitsById[ru.id]) or ru
+					if merged.name == unitName then
+						evalEntry(merged)
+					elseif ru.name == unitName then
+						evalEntry(ru)
+					end
+				end
+			end
+		end
+
+		if not bestId and type(Helpers.Inventory) == "table" and type(Helpers.Inventory.units) == "table" then
+			for _, iu in pairs(Helpers.Inventory.units) do
+				evalEntry(iu)
+			end
+		end
+		return bestId
+	end
+
+	function Helpers.BuildPvpMetaPick(roster, bannedSet)
+		local pvpCfg = Helpers.RequireModule("PvpConfig", "Modules", "Gameplay", "PvpConfig")
+		local maxBudget = (type(pvpCfg) == "table" and tonumber(pvpCfg.Budget)) or 100
+		local maxTeam = (type(pvpCfg) == "table" and tonumber(pvpCfg.MaxTeam)) or 5
+		local banned = type(bannedSet) == "table" and bannedSet or {}
+
+		-- Try Meta Teams 1 -> 2 -> 3 first
+		for _, preset in ipairs(Helpers.PvpMetaTeams) do
+			local ids, usedCost, okTeam = {}, 0, true
+			for _, uname in ipairs(preset.units) do
+				if banned[uname] then
+					okTeam = false
+					break
+				end
+				local uid = Helpers.FindBestPvpUnitId(uname, roster)
+				local cost = Helpers.GetPvpUnitCost(uname, pvpCfg)
+				if not uid or (usedCost + cost) > maxBudget then
+					okTeam = false
+					break
+				end
+				table.insert(ids, uid)
+				usedCost += cost
+			end
+			if okTeam and #ids > 0 then
+				return ids, preset.name, usedCost
+			end
+		end
+
+		-- Fallback: compose best available 5-unit team respecting bans & budget
+		local ids, pickedNames, usedCost = {}, {}, 0
+		for _, uname in ipairs(Helpers.PvpFallbackPool) do
+			if #ids >= maxTeam then break end
+			if not banned[uname] and not pickedNames[uname] then
+				local uid = Helpers.FindBestPvpUnitId(uname, roster)
+				local cost = Helpers.GetPvpUnitCost(uname, pvpCfg)
+				if uid and (usedCost + cost) <= maxBudget then
+					table.insert(ids, uid)
+					pickedNames[uname] = true
+					usedCost += cost
+				end
+			end
+		end
+		return ids, "Fallback Meta", usedCost
+	end
+
+	function Loops.BindPvpEvents()
+		if Loops.PvpState.bound then return end
+		local pvpEvent = Net.Remote("PvpEvent")
+		if not (pvpEvent and pvpEvent:IsA("RemoteEvent")) then return end
+		Loops.PvpState.bound = true
+		Core:Connect(pvpEvent.OnClientEvent, function(payload)
+			if type(payload) ~= "table" then return end
+			local t = tostring(payload.t or "")
+			if t == "match" or t == "found" then
+				Loops.PvpState.inMatch = true
+				Loops.PvpState.phase = t
+				table.clear(Loops.PvpState.banned)
+			elseif t == "idle" then
+				Loops.PvpState.inMatch = false
+				Loops.PvpState.phase = "idle"
+			elseif t == "banned" then
+				if payload.mine then Loops.PvpState.banned[tostring(payload.mine)] = true end
+				if payload.theirs then Loops.PvpState.banned[tostring(payload.theirs)] = true end
+			elseif t == "ban" then
+				Loops.PvpState.inMatch = true
+				Loops.PvpState.phase = "ban"
+				if not (Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
+				if os.clock() - Loops.PvpState.lastBanAt < 1.5 then return end
+				Loops.PvpState.lastBanAt = os.clock()
+				task.spawn(function()
+					task.wait(0.6)
+					if not (Core._alive and Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
+					local pvpReq = Net.Remote("PvpRequest")
+					if not (pvpReq and pvpReq:IsA("RemoteFunction")) then return end
+					for _, banName in ipairs(Helpers.PvpBanPriority) do
+						local ok, res = Net.Invoke(pvpReq, "Ban", banName)
+						if ok and res ~= false then
+							logAction("PVP", "Auto Ban: " .. banName, true)
+							return
+						end
+					end
+				end)
+			elseif t == "pick" then
+				Loops.PvpState.inMatch = true
+				Loops.PvpState.phase = "pick"
+				if payload.bannedMine then Loops.PvpState.banned[tostring(payload.bannedMine)] = true end
+				if payload.bannedTheirs then Loops.PvpState.banned[tostring(payload.bannedTheirs)] = true end
+				if not (Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
+				if os.clock() - Loops.PvpState.lastPickAt < 1.5 then return end
+				Loops.PvpState.lastPickAt = os.clock()
+				local roster = payload.roster
+				local roundNum = tonumber(payload.round) or 1
+				task.spawn(function()
+					task.wait(0.8)
+					if not (Core._alive and Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
+					local pvpReq = Net.Remote("PvpRequest")
+					if not (pvpReq and pvpReq:IsA("RemoteFunction")) then return end
+					local ids, label, cost = Helpers.BuildPvpMetaPick(roster, Loops.PvpState.banned)
+					if #ids == 0 then
+						logAction("PVP", "ไม่พบตัวเมต้าในคลังสำหรับ Pick รอบ " .. tostring(roundNum), false)
+						return
+					end
+					local ok, res, err = Net.Invoke(pvpReq, "Pick", ids)
+					if ok and res ~= false then
+						logAction("PVP", string.format("Auto Pick รอบ %d: %s (%d ตัว | Cost %d)", roundNum, label, #ids, cost), true)
+					else
+						logAction("PVP", "Auto Pick ไม่สำเร็จ: " .. tostring(err or res), false)
+					end
+				end)
+			elseif t == "round" then
+				Loops.PvpState.phase = "round"
+			elseif payload.won ~= nil or payload.draw ~= nil or t == "ended" or t == "over" or t == "result" then
+				Loops.PvpState.inMatch = false
+				Loops.PvpState.phase = "ended"
+				Loops.PvpState.lastEndAt = os.clock()
+				local resText = payload.draw and "DRAW" or (payload.won and "VICTORY" or "DEFEAT")
+				logAction("PVP", string.format("จบแมตช์ PvP (%s | RP: %s)", resText, tostring(payload.rp or "-")), payload.won == true)
+			end
+		end)
+	end
+
 	function Loops.AutoPvpTick()
-		if os.clock() - Loops.lastPvpAt < 2 then return end
-		local isPvp = LocalPlayer:GetAttribute("BattleKind") == "Pvp" or LocalPlayer:GetAttribute("PvpSide") ~= nil
+		Loops.BindPvpEvents()
+		if os.clock() - Loops.lastPvpAt < 2.5 then return end
+		local isPvp = LocalPlayer:GetAttribute("BattleKind") == "Pvp" or LocalPlayer:GetAttribute("PvpSide") ~= nil or LocalPlayer:GetAttribute("PvpMatch") == true
 		local pg = LocalPlayer:FindFirstChild("PlayerGui")
 		local results = pg and pg:FindFirstChild("Results")
 		local endScreen = results and results:FindFirstChild("EndScreen")
@@ -4974,9 +5211,15 @@ local function main()
 					pcall(function() pvpQueue:FireServer("Again") end)
 					logAction("PVP", "ส่งคำสั่งเล่น PvP ซ้ำ (Again)", true)
 				else
-					local battleReq = Net.Remote("BattleRequest")
-					if battleReq then Net.Invoke(battleReq, "Replay") end
-					logAction("PVP", "ส่งคำสั่งเล่น PvP ซ้ำ (Replay)", true)
+					local pvpReq = Net.Remote("PvpRequest")
+					if pvpReq and pvpReq:IsA("RemoteFunction") then
+						Net.Invoke(pvpReq, "Queue")
+						logAction("PVP", "ส่งคำสั่งเข้าคิว PvP รอบใหม่ (Queue)", true)
+					else
+						local battleReq = Net.Remote("BattleRequest")
+						if battleReq then Net.Invoke(battleReq, "Replay") end
+						logAction("PVP", "ส่งคำสั่งเล่น PvP ซ้ำ (Replay)", true)
+					end
 				end
 			else
 				if pvpQueue and pvpQueue:IsA("RemoteEvent") then
@@ -4990,7 +5233,15 @@ local function main()
 			return
 		end
 
+		if Loops.PvpState.inMatch or LocalPlayer:GetAttribute("PvpMatch") == true then return end
 		if LocalPlayer:GetAttribute("PvpLocked") == true or LocalPlayer:GetAttribute("InBattle") == true then return end
+		-- Wait briefly after a match ends before re-queueing
+		if Loops.PvpState.lastEndAt > 0 and (os.clock() - Loops.PvpState.lastEndAt) < 4 then return end
+		-- Skip if already queued in UI
+		local raidUI = pg and pg:FindFirstChild("RaidUI")
+		local queuedFrame = raidUI and raidUI:FindFirstChild("Queued")
+		if queuedFrame and queuedFrame:IsA("GuiObject") and queuedFrame.Visible then return end
+
 		local pvpRemote = Net.Remote("PvpQueue") or Net.Remote("PvpMatch") or Net.Remote("PvpRequest")
 		if pvpRemote then
 			Loops.lastPvpAt = os.clock()
@@ -5000,7 +5251,12 @@ local function main()
 				logAction("PVP", "ส่งคำสั่งเข้าคิว PvP อัตโนมัติ", true)
 			elseif pvpRemote:IsA("RemoteFunction") then
 				local ok, res = Net.Invoke(pvpRemote, "Queue")
-				if ok and res ~= false then logAction("PVP", "เข้าคิว PvP สำเร็จ", true) end
+				if ok and res ~= false then
+					logAction("PVP", "เข้าคิว PvP สำเร็จ", true)
+				else
+					local ok2, res2 = Net.Invoke(pvpRemote, "PadPlay")
+					if ok2 and res2 ~= false then logAction("PVP", "เข้าคิว PvP (PadPlay) สำเร็จ", true) end
+				end
 			end
 			return
 		end
@@ -5025,8 +5281,9 @@ local function main()
 	end
 
 	function Loops.StartAutoPvp()
+		Loops.BindPvpEvents()
 		if Core.Flags.AutoPvp then
-			Core:Loop("AutoPvp", "AutoPvp", 1.0, Loops.AutoPvpTick)
+			Core:Loop("AutoPvp", "AutoPvp", 1.5, Loops.AutoPvpTick)
 		end
 	end
 
@@ -7193,6 +7450,7 @@ local function main()
 		logAction("CFG", "Auto PvP: " .. (on and "ON" or "OFF"), on)
 		if on then Loops.StartAutoPvp() end
 	end)
+	UI.Toggle("Auto Ban + Pick ทีมเมต้า 1-3 อัตโนมัติ", "AutoPvpDraft")
 	UI.Toggle("เล่น PvP ซ้ำอัตโนมัติ (Replay)", "AutoPvpReplay")
 	UI.Toggle("ซื้อของร้าน PvP Shop อัตโนมัติ", "AutoBuyPvpShop", function(on)
 		logAction("CFG", "Auto Buy PvP Shop: " .. (on and "ON" or "OFF"), on)
