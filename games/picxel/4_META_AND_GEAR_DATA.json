@@ -101,5 +101,36 @@
     "TokenShop": "InvokeServer('buy', 'guild'|'arena', itemId)",
     "Roll": "InvokeServer(count, nil, nil, nil, tierId)",
     "Setting": "FireServer('auto'|'hold'|'speed'|'storyAuto'|'raidAuto'|'opt', val)"
+  },
+  "tierListReference": {
+    "units": {
+      "dpsS": ["Soul King", "Number One Hero", "Final Moon Fang"],
+      "dpsA": ["Crimson Lioness", "Spirit Saint (windspirit)"],
+      "tankS": ["Thousand Blades Knight (knight)", "Guardian Overseer (overseer)"],
+      "tankA": ["Wrath Shield Hero (shieldhero)"],
+      "supportS": ["Chief of the Kingdom of Science"],
+      "supportA": ["Wing of Darkness (hawk)", "Requiem Gangstar (golden)", "Goddess of Light", "Dragon's Curse (chise)", "Rejection Princess (rejector)"]
+    },
+    "teamUps": {
+      "S": ["Promise of the Wizard King (antimagic+windspirit)", "The Inherited Mask (tempest+flamemask)"],
+      "A": ["Brothers of the Flame (firefoot+ashknight)", "Band of the Hawk (hawk+swordsman)", "Supreme Being and Overseer (sorcerer+overseer)"]
+    },
+    "items": {
+      "dpsS": ["Hellfire Fang", "Red Moon Scythe", "Fused Devil Scythe", "Judgment Flail", "Gun Devil's Maw", "Blazing Bat", "Beast's End Scythe", "Thousand-Hand Fan", "Three-Section Staff", "Lance of the First"],
+      "dpsA": ["Staff of Seven Jewels", "Slime Lord's Katana", "Skeleton Knight Gauntlet", "Event Horizon", "Devilbreaker"],
+      "tankS": ["Undying Rose Bulwark", "Abyssal Carapace"],
+      "supportS": ["Crown of the Black Eclipse", "Eclipse Scepter"]
+    },
+    "pets": {
+      "S": ["Wish Dragon (Support)", "Ten-Tails (Attack)"],
+      "A": ["Cursed Queen (Attack)"],
+      "B": ["Five-Tail Horse", "Wheel Guardian", "Two-Tail Cat", "Eight-Tail Ox", "Nine-Tail Chakra Fox", "Monkey King"]
+    },
+    "missingLiveDumpFields": [
+      "Shared.Pets.Defs (full pet stats & passives)",
+      "Legendary Supports passives (Chief of the Kingdom of Science, etc.)",
+      "Shared.Equip.Defs w2nest tail entries (Red Moon Scythe)",
+      "Shared.Defs special.steps multipliers & Shared.Speed"
+    ]
   }
 }
