@@ -5242,6 +5242,39 @@ local function main()
 		local queuedFrame = raidUI and raidUI:FindFirstChild("Queued")
 		if queuedFrame and queuedFrame:IsA("GuiObject") and queuedFrame.Visible then return end
 
+		local lobby = Workspace:FindFirstChild("Lobby")
+		local pvpQueues = lobby and (lobby:FindFirstChild("Queues") or lobby:FindFirstChild("PvpQueues") or lobby:FindFirstChild("PVPQueues"))
+		if pvpQueues and Helpers.IsAlive() then
+			local root = Helpers.GetRoot()
+			if root then
+				local rankedPad, fallbackPad = nil, nil
+				for _, pad in ipairs(pvpQueues:GetChildren()) do
+					if pad:GetAttribute("Blocked") ~= true or pad:GetAttribute("LeaderId") == LocalPlayer.UserId then
+						local hitbox = pad:FindFirstChild("Hitbox") or pad:FindFirstChildWhichIsA("BasePart")
+						if hitbox and hitbox:IsA("BasePart") then
+							if pad:GetAttribute("PvpMode") == "Ranked" and not rankedPad then
+								rankedPad = hitbox
+							elseif not fallbackPad then
+								fallbackPad = hitbox
+							end
+						end
+					end
+				end
+				local targetHitbox = rankedPad or fallbackPad
+				if targetHitbox then
+					Loops.lastPvpAt = os.clock()
+					root.CFrame = targetHitbox.CFrame + Vector3.new(0, 3, 0)
+					local pvpReq = Net.Remote("PvpRequest")
+					if pvpReq and pvpReq:IsA("RemoteFunction") then
+						task.wait(0.25)
+						Net.Invoke(pvpReq, "PadPlay")
+					end
+					logAction("PVP", "เข้าแท่นคิว PvP: " .. (rankedPad and "Ranked" or targetHitbox.Parent.Name), true)
+					return
+				end
+			end
+		end
+
 		local pvpRemote = Net.Remote("PvpQueue") or Net.Remote("PvpMatch") or Net.Remote("PvpRequest")
 		if pvpRemote then
 			Loops.lastPvpAt = os.clock()
@@ -5259,24 +5292,6 @@ local function main()
 				end
 			end
 			return
-		end
-
-		local lobby = Workspace:FindFirstChild("Lobby")
-		local pvpQueues = lobby and (lobby:FindFirstChild("PvpQueues") or lobby:FindFirstChild("PVPQueues"))
-		if pvpQueues and Helpers.IsAlive() then
-			local root = Helpers.GetRoot()
-			if not root then return end
-			for _, pad in ipairs(pvpQueues:GetChildren()) do
-				if pad:GetAttribute("Blocked") ~= true or pad:GetAttribute("LeaderId") == LocalPlayer.UserId then
-					local hitbox = pad:FindFirstChild("Hitbox") or pad:FindFirstChildWhichIsA("BasePart")
-					if hitbox and hitbox:IsA("BasePart") then
-						Loops.lastPvpAt = os.clock()
-						root.CFrame = hitbox.CFrame + Vector3.new(0, 3, 0)
-						logAction("PVP", "เข้าแท่นคิว PvP: " .. pad.Name, true)
-						return
-					end
-				end
-			end
 		end
 	end
 
