@@ -1,0 +1,105 @@
+{
+  "meta": {
+    "game": "[UPD3] Anime Pixel Legends (Picxel)",
+    "placeId": 127888232241302,
+    "gameId": 10774764208,
+    "divineChance": 0.0001,
+    "secretChance": 0.002,
+    "secretBestGear": {
+      "eq_c2_staff": 1.05
+    },
+    "knownWorkingCodes": [
+      "20KCCU",
+      "SORRYRESET!"
+    ]
+  },
+  "metaUnits": [
+    { "key": "soulking", "name": "Soul King", "rarity": "Divine", "stars": 9, "role": "dps", "atkLv100": 2050.03, "hpLv100": 14521.05, "passive": "The Emperor of Time", "highlights": "+35% ATK, +25% Crit, +60% CritDmg, +35% vsBoss, +15 teamEn/8s, CHRONO ANASTASIS revive" },
+    { "key": "herox", "name": "Number One Hero", "rarity": "Secret", "stars": 8, "role": "dps", "atkLv100": 1830.38, "hpLv100": 12965.22, "passive": "Beyond the Ranking", "highlights": "+30% ATK, +20% Crit, +50% CritDmg, +20% Dodge, +30% vsBoss, 15% Stun, first=1" },
+    { "key": "lioness", "name": "Crimson Lioness", "rarity": "Secret", "stars": 8, "role": "dps", "atkLv100": 1830.38, "hpLv100": 12965.22, "passive": "Lioness Unleashed", "highlights": "+30% ATK, +20% Crit, +50% CritDmg, +30% vsBoss, ramp +30% on hurt" },
+    { "key": "despair", "name": "Absolute Despair", "rarity": "Secret", "stars": 8, "role": "dps", "atkLv100": 1830.38, "hpLv100": 12965.22, "passive": "Absolute Despair", "highlights": "Splash 50%, DodgeCounter 1.2x, start despair 20% 8s, +30% CritDmg/Dodge" },
+    { "key": "moonfang", "name": "Final Moon Fang", "rarity": "Secret", "stars": 8, "role": "balanced", "atkLv100": 1525.32, "hpLv100": 15253.20, "passive": "The Moon Fang Itself", "highlights": "Splash 60%, +30% ATK, +20% Crit, +50% CritDmg, +30% vsBoss, first=1" },
+    { "key": "pride", "name": "Lion of Pride", "rarity": "Mythic", "stars": 6, "role": "dps", "atkLv100": 976.20, "hpLv100": 6914.78, "passive": "The One", "highlights": "Ramp up to +60% ATK, 50% Burn proc, +20% vs Burn" },
+    { "key": "sorcerer", "name": "Sorcerer King", "rarity": "Mythic", "stars": 6, "role": "dps", "atkLv100": 976.20, "hpLv100": 6914.78, "passive": "Overlord of Death", "teamUp": "Supreme Being and Overseer", "highlights": "+35% SP, +20% EN, start Weaken 25% + Slow 30%" },
+    { "key": "windspirit", "name": "Wind Spirit Mage", "rarity": "Mythic", "stars": 6, "role": "dps", "atkLv100": 976.20, "hpLv100": 6914.78, "passive": "Spirit Saint", "teamUp": "Promise of the Wizard King", "highlights": "Start team Haste +40% 8s, Sp team Might +20%" },
+    { "key": "tempest", "name": "Tempest Slime", "rarity": "Mythic", "stars": 6, "role": "dps", "atkLv100": 976.20, "hpLv100": 6914.78, "passive": "Lord of Gluttony", "teamUp": "The Inherited Mask", "highlights": "+15% ATK/Crit, +30% CritDmg, +8% Lifesteal, +20% vsBoss" },
+    { "key": "ashknight", "name": "Ashen Knight Commander", "rarity": "Mythic", "stars": 6, "role": "dps", "atkLv100": 976.20, "hpLv100": 6914.78, "passive": "Grace of the Other World", "teamUp": "Brothers of the Flame" },
+    { "key": "flamemask", "name": "Masked Flame Swordswoman", "rarity": "Mythic", "stars": 6, "role": "dps", "atkLv100": 976.20, "hpLv100": 6914.78, "passive": "Conqueror of Flames", "teamUp": "The Inherited Mask" },
+    { "key": "firefoot", "name": "Devil's Footprints", "rarity": "Mythic", "stars": 6, "role": "dps", "atkLv100": 976.20, "hpLv100": 6914.78, "passive": "Adolla Burst", "teamUp": "Brothers of the Flame" },
+    { "key": "shadow", "name": "Shadow Hunter", "rarity": "Mythic", "stars": 6, "role": "balanced", "atkLv100": 813.50, "hpLv100": 8135.04, "passive": "Shadow Monarch", "highlights": "Arise power=1.5" },
+    { "key": "herohunter", "name": "Hero Hunter", "rarity": "Mythic", "stars": 6, "role": "balanced", "atkLv100": 813.50, "hpLv100": 8135.04, "passive": "Cosmic Fear", "teamUp": "Hero and Monster", "highlights": "DodgeCounter 1.6x, Ramp +50% on hit" },
+    { "key": "antimagic", "name": "Anti-Magic Swordsman", "rarity": "Mythic", "stars": 6, "role": "balanced", "atkLv100": 813.50, "hpLv100": 8135.04, "passive": "Devil Union", "teamUp": "Promise of the Wizard King" },
+    { "key": "swordsman", "name": "Black Swordsman", "rarity": "Mythic", "stars": 6, "role": "balanced", "atkLv100": 813.50, "hpLv100": 8135.04, "passive": "Berserker Armor", "teamUp": "Band of the Hawk", "highlights": "Undying + Might 40% + Splash 60%" },
+    { "key": "elias", "name": "Thorn Mage", "rarity": "Mythic", "stars": 6, "role": "balanced", "atkLv100": 813.50, "hpLv100": 8135.04, "passive": "Child of Thorns", "teamUp": "Magus and Bride" },
+    { "key": "hawk", "name": "White Hawk", "rarity": "Mythic", "stars": 6, "role": "support", "atkLv100": 650.80, "hpLv100": 8948.54, "passive": "Fifth Hand of God", "teamUp": "Band of the Hawk", "highlights": "Team Aura +10% ATK, Sp team Might +30%, start Weaken 25%" },
+    { "key": "knight", "name": "Phantom Knight", "rarity": "Mythic", "stars": 6, "role": "tank", "atkLv100": 569.45, "hpLv100": 12202.56, "passive": "Thousand Blades", "highlights": "Taunt, +35% DR, +20% HP, Counter 35% (1.4x), Sp TeamShield 20% + ArmorBreak 25%" },
+    { "key": "overseer", "name": "Pure-White Devil", "rarity": "Mythic", "stars": 6, "role": "tank", "atkLv100": 569.45, "hpLv100": 12202.56, "passive": "Guardian Overseer", "teamUp": "Supreme Being and Overseer", "highlights": "Taunt, +35% DR, +20% HP, Start Shield 40%, Sp TeamShield 20%" }
+  ],
+  "topGear": {
+    "world2StorySecret7Star": [
+      { "id": "eq_c2_staff", "name": "Three-Section Staff", "rarity": 7, "map": "w2station", "chapter": 11, "stats": ["atk", "crit", "critDmg", "spd", "hp"], "ability": "Whirling Staff" },
+      { "id": "eq_s2_bat", "name": "Blazing Bat", "rarity": 7, "map": "w2sky", "chapter": 10, "stats": ["atk", "critDmg", "crit", "sp", "spd"], "ability": "Exploding Fireball" },
+      { "id": "eq_v2_katana", "name": "Slime Lord's Katana", "rarity": 7, "map": "w2village", "chapter": 12, "stats": ["atk", "sp", "critDmg", "crit", "en"], "ability": "Storm Slash" }
+    ],
+    "raidSecret7Star": [
+      { "id": "eq_rd_maw", "name": "Gun Devil's Maw", "rarity": 7, "boss": "raid_gun", "stats": ["atk", "crit", "critDmg", "spd", "sp"], "ability": "Jaws of Guns" },
+      { "id": "eq_gl_staff", "name": "Staff of Seven Jewels", "rarity": 7, "boss": "rb_golem", "stats": ["atk", "sp", "critDmg", "crit", "en"], "ability": "Jewel Cataclysm" },
+      { "id": "eq_tw_scythe", "name": "Fused Devil Scythe", "rarity": 7, "boss": "rb_twin", "stats": ["atk", "critDmg", "crit", "sp", "spd"], "ability": "Fire and Ice" },
+      { "id": "eq_vd_eclipse", "name": "Crown of the Black Eclipse", "rarity": 7, "boss": "rb_void", "limited": true, "stats": ["sp", "atk", "en", "hp", "critDmg"], "ability": "Total Eclipse" },
+      { "id": "eq_sk_bulwark", "name": "Undying Rose Bulwark", "rarity": 7, "boss": "rb_skull", "limited": true, "stats": ["hp", "dr", "atk", "heal", "dodge"], "ability": "Thorned Rose" }
+    ],
+    "worldBossAndGuildSecret7Star": [
+      { "id": "eq_wb_breaker", "name": "Devilbreaker", "rarity": 7, "source": "WorldBoss (ABYSSAL DEVIL)", "stats": ["atk", "critDmg", "crit", "sp", "hp"], "ability": "Cataclysm" },
+      { "id": "eq_wb_carapace", "name": "Abyssal Carapace", "rarity": 7, "source": "WorldBoss (ABYSSAL DEVIL)", "stats": ["hp", "dr", "atk", "heal", "dodge"], "ability": "Abyssal Bulwark" },
+      { "id": "eq_gb_hand", "name": "Event Horizon", "rarity": 7, "source": "GuildBoss (SPIRAL NEMESIS)", "stats": ["atk", "hp", "critDmg", "sp", "crit"], "ability": "Singularity" }
+    ],
+    "elemRushSecret7Star": [
+      { "id": "eq_ef_fang", "name": "Hellfire Fang", "rarity": 7, "boss": "er_ifrit", "elem": "fire", "stats": ["atk", "critDmg", "crit", "sp", "spd"], "ability": "Meteor Strike" },
+      { "id": "eq_ew_scythe", "name": "Beast's End Scythe", "rarity": 7, "boss": "er_puck", "elem": "water", "stats": ["atk", "crit", "critDmg", "sp", "spd"], "ability": "The White End" },
+      { "id": "eq_el_lance", "name": "Lance of the First", "rarity": 7, "boss": "er_adam", "elem": "light", "stats": ["atk", "critDmg", "crit", "sp", "hp"], "ability": "Impale" },
+      { "id": "eq_en_fan", "name": "Thousand-Hand Fan", "rarity": 7, "boss": "er_guanyin", "elem": "nature", "stats": ["atk", "spd", "crit", "critDmg", "sp"], "ability": "Hundred Palms" },
+      { "id": "eq_ed_flail", "name": "Judgment Flail", "rarity": 7, "boss": "er_statue", "elem": "dark", "stats": ["atk", "critDmg", "crit", "sp", "spd"], "ability": "Prove Your Faith" }
+    ]
+  },
+  "crestsTop": [
+    { "id": "crest_celestial", "name": "Celestial Sovereign", "r": 5, "stats": { "hp": 0.4, "atk": 0.2, "sp": 0.2, "dr": 0.25, "spd": 0.1, "en": 0.25 } },
+    { "id": "crest_void", "name": "Void Monarch", "r": 5, "stats": { "hp": 0.3, "atk": 0.25, "sp": 0.25, "dr": 0.15, "spd": 0.15, "en": 0.2 } },
+    { "id": "crest_drums", "name": "Drums of Liberation", "r": 4, "stats": { "atk": 0.3, "spd": 0.25, "dodge": 0.1 } },
+    { "id": "crest_twin", "name": "Twin Dragon Sovereign", "r": 4, "stats": { "sp": 0.4, "en": 0.3, "crit": 0.12 } },
+    { "id": "crest_moon", "name": "Moonlight Miracle", "r": 4, "stats": { "hp": 0.45, "dr": 0.15, "ls": 0.05 } }
+  ],
+  "ramenTopMeals": [
+    { "id": "parfait", "name": "COSMIC PARFAIT", "buff": { "hp": 0.15, "atk": 0.15, "spd": 0.1 } },
+    { "id": "dragonbun", "name": "DRAGON BUN", "buff": { "atk": 0.12, "hp": 0.12 } },
+    { "id": "shavedice", "name": "CELESTIAL SHAVED ICE", "buff": { "spd": 0.08, "en": 0.1 } },
+    { "id": "firecurry", "name": "FIRE CURRY", "buff": { "crit": 0.05, "critDmg": 0.15 } },
+    { "id": "sushi", "name": "DELUXE SUSHI", "buff": { "atk": 0.05, "hp": 0.05 } }
+  ],
+  "storyChapters": [
+    { "chapter": 1, "name": "WISTERIA SHRINE", "map": "map_shrine" },
+    { "chapter": 2, "name": "DUNGEON GATE", "map": "map_gate" },
+    { "chapter": 3, "name": "LEAF VILLAGE", "map": "map_leaf" },
+    { "chapter": 4, "name": "DEVIL CITY", "map": "map_city" },
+    { "chapter": 5, "name": "SOL CATHEDRAL", "map": "map_church" },
+    { "chapter": 6, "name": "MARINE FORTRESS", "map": "map_marine" },
+    { "chapter": 7, "name": "HOLLOW DESERT", "map": "map_hollow" },
+    { "chapter": 8, "name": "DEATH CITY", "map": "map_death" },
+    { "chapter": 9, "name": "GREEN PLANET", "map": "map_namek" },
+    { "chapter": 10, "name": "SKY DUNGEON", "map": "map_w2sky" },
+    { "chapter": 11, "name": "CURSED STATION", "map": "map_w2station" },
+    { "chapter": 12, "name": "MONSTER VILLAGE", "map": "map_w2village" },
+    { "chapter": 13, "name": "ANT NEST", "map": "map_w2nest" }
+  ],
+  "verifiedRemoteActions": {
+    "Code": "InvokeServer(codeString)",
+    "Claim": "InvokeServer('all' | 'daily' | 'milestone', arg)",
+    "Dungeon": "InvokeServer('solo', actIndex) | InvokeServer('pick', choiceIndex)",
+    "WorldBoss": "InvokeServer('fight') | InvokeServer('view')",
+    "Secret": "InvokeServer('fight')",
+    "Tavern": "InvokeServer('collect', slotIdx) | InvokeServer('send', missionIdx, partyKeys)",
+    "Ramen": "InvokeServer('cook', mealId, qty) | InvokeServer('eat', mealId, qty)",
+    "TokenShop": "InvokeServer('buy', 'guild'|'arena', itemId)",
+    "Roll": "InvokeServer(count, nil, nil, nil, tierId)",
+    "Setting": "FireServer('auto'|'hold'|'speed'|'storyAuto'|'raidAuto'|'opt', val)"
+  }
+}

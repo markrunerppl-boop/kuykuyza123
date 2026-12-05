@@ -56,7 +56,7 @@ end
 -- 1. CORE SESSION MANAGER (ISOLATED FROM OTHER SCRIPTS)
 -- ============================================================================
 local Core = {
-    Version = "1.0.0",
+    Version = "1.1.0",
     GuiName = "KuykuyHub_Picxel_UI",
     ConfigFile = "KuykuyHub_Picxel_10774764208.json",
     SessionId = HttpService:GenerateGUID(false),
@@ -177,10 +177,16 @@ local Config = {
         AutoSecretFight = false,
         AutoDungeonSolo = false,
         DungeonAct = 1,
+        AutoDungeonPick = false,
+        AutoElemRush = false,
+        ElemRushBoss = "er_puck",
         AutoRevive = false,
         ReviveMode = "again", -- "again" | "token"
         AutoClaimAll = false,
         AutoClaimDaily = false,
+        AutoTavernCollect = false,
+        AutoRamenEat = false,
+        RamenMeal = "parfait",
         AutoTokenShopGuild = false,
         AutoTokenShopArena = false,
         AutoRoll = false,
@@ -383,6 +389,9 @@ function GameData.Refresh()
     GameData.Shared.TokenShop = safeRequire(sharedFolder, "TokenShop")
     GameData.Shared.Pets = safeRequire(sharedFolder, "Pets")
     GameData.Shared.World = safeRequire(sharedFolder, "World")
+    GameData.Shared.ElemRush = safeRequire(sharedFolder, "ElemRush")
+    GameData.Shared.Tavern = safeRequire(sharedFolder, "Tavern")
+    GameData.Shared.Ramen = safeRequire(sharedFolder, "Ramen")
 
     GameData.Client.PetsUI = safeRequire(clientFolder, "PetsUI")
     GameData.Client.BannerUI = safeRequire(clientFolder, "BannerUI")
@@ -520,6 +529,23 @@ function Helpers.ClaimDailyNow()
         return true
     end
     return false
+end
+
+function Helpers.RedeemKnownCodes()
+    task.spawn(function()
+        for _, code in ipairs(GameData.KnownCodes) do
+            if not Core.IsAlive() then break end
+            Helpers.RedeemCode(code)
+            task.wait(0.45)
+        end
+    end)
+end
+
+function Helpers.GetElemBossList()
+    if GameData.Shared.ElemRush and type(GameData.Shared.ElemRush.List) == "table" and #GameData.Shared.ElemRush.List > 0 then
+        return GameData.Shared.ElemRush.List
+    end
+    return { "er_puck", "er_ifrit", "er_adam", "er_guanyin", "er_statue" }
 end
 
 -- ============================================================================
@@ -719,6 +745,23 @@ function Loops.StartAll()
                 end
             end
 
+            if Config.State.AutoDungeonPick then
+                local okPick, resPick = Net.Invoke("Dungeon", 2.5, "pick", 1)
+                if okPick and type(resPick) == "table" and resPick.ok then
+                    logAction("DUNGEON", "Auto-picked Dungeon draft/boon #1")
+                end
+            end
+
+            if Config.State.AutoElemRush and Stats.BattleState.state ~= "fight" then
+                local bossKey = tostring(Config.State.ElemRushBoss or "er_puck")
+                local okElem, resElem = Net.Invoke("Elem", 3.5, "start", bossKey)
+                if okElem and type(resElem) == "table" and resElem.ok then
+                    Stats.Counters.Fights += 1
+                    logAction("ELEM", "Started ElemRush: " .. bossKey)
+                    notifyStateChanged()
+                end
+            end
+
             if Config.State.AutoRevive then
                 local mode = (Config.State.ReviveMode == "token") and "token" or "again"
                 local okRev, resRev = Net.Invoke("Revive", 3.0, mode)
@@ -731,8 +774,10 @@ function Loops.StartAll()
         end
     end)
 
-    -- Loop 4: Rewards & Dynamic TokenShop Auto-Buyer
+    -- Loop 4: Rewards, Tavern, Ramen & Dynamic TokenShop Auto-Buyer
     task.spawn(function()
+        local lastTavernTick = 0
+        local lastRamenTick = 0
         while Core.IsAlive() do
             if Config.State.AutoClaimAll then
                 Helpers.ClaimAllNow()
@@ -742,6 +787,30 @@ function Loops.StartAll()
             if Config.State.AutoClaimDaily then
                 Helpers.ClaimDailyNow()
                 task.wait(0.6)
+            end
+
+            if Config.State.AutoTavernCollect and (os.clock() - lastTavernTick >= 20) then
+                lastTavernTick = os.clock()
+                local maxSlots = (GameData.Shared.Tavern and tonumber(GameData.Shared.Tavern.VipSlots)) or 4
+                for slotIdx = 1, maxSlots do
+                    if not Core.IsAlive() then break end
+                    local okTav, resTav = Net.Invoke("Tavern", 3.0, "collect", slotIdx)
+                    if okTav and type(resTav) == "table" and resTav.ok then
+                        Stats.Counters.Claims += 1
+                        logAction("TAVERN", "Collected Tavern slot #" .. tostring(slotIdx))
+                        notifyStateChanged()
+                    end
+                    task.wait(0.3)
+                end
+            end
+
+            if Config.State.AutoRamenEat and (os.clock() - lastRamenTick >= 60) then
+                lastRamenTick = os.clock()
+                local mealId = tostring(Config.State.RamenMeal or "parfait")
+                local okRam, resRam = Net.Invoke("Ramen", 3.0, "eat", mealId, 1)
+                if okRam and type(resRam) == "table" and resRam.ok then
+                    logAction("RAMEN", "Ate Ramen buff: " .. mealId)
+                end
             end
 
             local tokenShopMod = GameData.Shared.TokenShop
@@ -1335,6 +1404,9 @@ function UI.Build()
     addActionButton(pHome, "🎁 Claim All Rewards (Now)", UI.Theme.Success, function()
         Helpers.ClaimAllNow()
     end)
+    addActionButton(pHome, "🎟️ Redeem Known Update Codes", UI.Theme.CardHover, function()
+        Helpers.RedeemKnownCodes()
+    end)
     addActionButton(pHome, "🔄 Force Sync Map Update Data", UI.Theme.AccentDark, function()
         GameData.Refresh()
         logAction("SYNC", "Manual map data refresh completed")
@@ -1421,6 +1493,7 @@ function UI.Build()
     addToggle(pCombat, "Auto World Boss", "เข้าร่วม World Boss ทันทีเมื่อบอสเกิด", "AutoWorldBoss")
     addToggle(pCombat, "Auto Secret Fight", "เข้าต่อสู้ Secret Fight อัตโนมัติ", "AutoSecretFight")
     addToggle(pCombat, "Auto Dungeon Solo", "ลง Dungeon โซโล่ตาม Act ที่เลือก", "AutoDungeonSolo")
+    addToggle(pCombat, "Auto Dungeon Pick", "เลือก Draft / Boon ใน Dungeon อัตโนมัติ", "AutoDungeonPick")
     addCycleSelector(pCombat, "Dungeon Act (Dynamic)", "DungeonAct", function()
         local acts = {}
         local total = math.max(1, tonumber(Stats.LiveMap.DungeonActs) or 4)
@@ -1428,6 +1501,10 @@ function UI.Build()
             table.insert(acts, i)
         end
         return acts
+    end)
+    addToggle(pCombat, "Auto ElemRush (7★ Gear)", "ลง ElemRush เก็บโควต้า 3 รอบ/วัน ล่าเกียร์ 7★ ธาตุ", "AutoElemRush")
+    addCycleSelector(pCombat, "ElemRush Boss", "ElemRushBoss", function()
+        return Helpers.GetElemBossList()
     end)
     addToggle(pCombat, "Auto Revive / Retry", "กดฟื้นคืนชีพหรือเริ่มรอบใหม่อัตโนมัติ", "AutoRevive")
     addCycleSelector(pCombat, "Revive Mode", "ReviveMode", { "again", "token" })
@@ -1458,13 +1535,7 @@ function UI.Build()
         Helpers.RedeemCode(codeBox.Text)
     end)
     addActionButton(pSummon, "🎟️ Redeem Known Update Codes", UI.Theme.CardHover, function()
-        task.spawn(function()
-            for _, code in ipairs(GameData.KnownCodes) do
-                if not Core.IsAlive() then break end
-                Helpers.RedeemCode(code)
-                task.wait(0.45)
-            end
-        end)
+        Helpers.RedeemKnownCodes()
     end)
 
     -- ========================================================================
@@ -1476,9 +1547,12 @@ function UI.Build()
     addCycleSelector(pPets, "Egg Type", "PetEggMode", { "normal", "beast" })
     addToggle(pPets, "Auto Sell Extra Pets", "ขายสัตว์เลี้ยงตัวซ้ำอัตโนมัติป้องกันกระเป๋าเต็ม", "AutoSellExtraPets")
 
-    addSectionHeader(pPets, "REWARDS & DYNAMIC TOKEN SHOP")
+    addSectionHeader(pPets, "REWARDS, TAVERN, RAMEN & TOKEN SHOP")
     addToggle(pPets, "Auto Claim All", "รับของรางวัลทั้งหมด (Bags/Quests/AFK) อัตโนมัติ", "AutoClaimAll")
     addToggle(pPets, "Auto Claim Daily", "รับของรางวัลรายวันอัตโนมัติ", "AutoClaimDaily")
+    addToggle(pPets, "Auto Tavern Collect", "รับ XP/รางวัลจาก Tavern ที่ครบเวลาอัตโนมัติ", "AutoTavernCollect")
+    addToggle(pPets, "Auto Eat Ramen Buff", "กินบัฟ Ramen อัตโนมัติทุก 60 วิ (ถ้ามีในกระเป๋า)", "AutoRamenEat")
+    addCycleSelector(pPets, "Ramen Meal", "RamenMeal", { "parfait", "dragonbun", "shavedice", "firecurry", "sushi" })
     addToggle(pPets, "Auto Buy Guild TokenShop", "ดึงรายการสินค้าจาก Shared.TokenShop.Shops.guild อัตโนมัติ", "AutoTokenShopGuild")
     addToggle(pPets, "Auto Buy Arena TokenShop", "ดึงรายการสินค้าจาก Shared.TokenShop.Shops.arena อัตโนมัติ", "AutoTokenShopArena")
 
