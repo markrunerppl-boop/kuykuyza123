@@ -5152,7 +5152,7 @@ local function main()
 				if os.clock() - Loops.PvpState.lastBanAt < 1.0 then return end
 				Loops.PvpState.lastBanAt = os.clock()
 				task.spawn(function()
-					task.wait(0.2)
+					task.wait(0.15)
 					if not (Core._alive and Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
 					local pvpReq = Net.Remote("PvpRequest")
 					if not (pvpReq and pvpReq:IsA("RemoteFunction")) then return end
@@ -5175,7 +5175,7 @@ local function main()
 				local roster = payload.roster
 				local roundNum = tonumber(payload.round) or 1
 				task.spawn(function()
-					task.wait(0.25)
+					task.wait(0.15)
 					if not (Core._alive and Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
 					local pvpReq = Net.Remote("PvpRequest")
 					if not (pvpReq and pvpReq:IsA("RemoteFunction")) then return end
@@ -5269,6 +5269,46 @@ local function main()
 			return
 		end
 
+		-- Auto-catch if already on BAN PHASE / TEAM PICK screen (e.g. toggled ON mid-draft)
+		if Core.Flags.AutoPvpDraft and pvpGui then
+			local editFrame = pvpGui:FindFirstChild("Edit")
+			if editFrame and editFrame:IsA("GuiObject") and editFrame.Visible then
+				local footer = editFrame:FindFirstChild("Footer")
+				local readyBtn = footer and footer:FindFirstChild("Ready")
+				local readyTitle = readyBtn and readyBtn:FindFirstChild("Title")
+				local titleText = (readyTitle and readyTitle:IsA("TextLabel")) and readyTitle.Text:upper() or ""
+				local bar = editFrame:FindFirstChild("Title_Bar")
+				local barTitle = bar and bar:FindFirstChild("Title")
+				local headerText = (barTitle and barTitle:IsA("TextLabel")) and barTitle.Text:upper() or ""
+				if not titleText:find("WAITING", 1, true) then
+					local pvpReq = Net.Remote("PvpRequest")
+					if pvpReq and pvpReq:IsA("RemoteFunction") then
+						if headerText:find("BAN", 1, true) and (os.clock() - Loops.PvpState.lastBanAt) >= 2.0 then
+							Loops.PvpState.lastBanAt = os.clock()
+							for _, banName in ipairs(Helpers.PvpBanPriority) do
+								local ok, res = Net.Invoke(pvpReq, "Ban", banName)
+								if ok and res ~= false then
+									logAction("PVP", "Auto Ban (Sync): " .. banName, true)
+									break
+								end
+							end
+							return
+						elseif headerText:find("PICK", 1, true) and (os.clock() - Loops.PvpState.lastPickAt) >= 2.0 then
+							Loops.PvpState.lastPickAt = os.clock()
+							local ids, label, cost = Helpers.BuildPvpMetaPick(nil, Loops.PvpState.banned)
+							if #ids > 0 then
+								local ok, res = Net.Invoke(pvpReq, "Pick", ids)
+								if ok and res ~= false then
+									logAction("PVP", string.format("Auto Pick (Sync): %s (%d ตัว | Cost %d)", label, #ids, cost), true)
+								end
+							end
+							return
+						end
+					end
+				end
+			end
+		end
+
 		-- Do NOT queue/warp if currently in a match or battle
 		if Loops.PvpState.inMatch or inPvpMatchAttr then return end
 		if LocalPlayer:GetAttribute("PvpLocked") == true or LocalPlayer:GetAttribute("InBattle") == true then return end
@@ -5285,34 +5325,31 @@ local function main()
 		-- Wait briefly after match ends so EndScreen/RankUp can appear first
 		if Loops.PvpState.lastEndAt > 0 and (os.clock() - Loops.PvpState.lastEndAt) < 3.5 then return end
 
+		-- RANKED ONLY: only enter pads with PvpMode == "Ranked"
 		local lobby = Workspace:FindFirstChild("Lobby")
 		local pvpQueues = lobby and (lobby:FindFirstChild("Queues") or lobby:FindFirstChild("PvpQueues") or lobby:FindFirstChild("PVPQueues"))
 		if pvpQueues and Helpers.IsAlive() then
 			local root = Helpers.GetRoot()
 			if root then
-				local rankedPad, fallbackPad = nil, nil
+				local rankedPad = nil
 				for _, pad in ipairs(pvpQueues:GetChildren()) do
-					if pad:GetAttribute("Blocked") ~= true or pad:GetAttribute("LeaderId") == LocalPlayer.UserId then
+					if pad:GetAttribute("PvpMode") == "Ranked" and (pad:GetAttribute("Blocked") ~= true or pad:GetAttribute("LeaderId") == LocalPlayer.UserId) then
 						local hitbox = pad:FindFirstChild("Hitbox") or pad:FindFirstChildWhichIsA("BasePart")
 						if hitbox and hitbox:IsA("BasePart") then
-							if pad:GetAttribute("PvpMode") == "Ranked" and not rankedPad then
-								rankedPad = hitbox
-							elseif not fallbackPad then
-								fallbackPad = hitbox
-							end
+							rankedPad = hitbox
+							break
 						end
 					end
 				end
-				local targetHitbox = rankedPad or fallbackPad
-				if targetHitbox then
+				if rankedPad then
 					local now = os.clock()
-					local dist = (root.Position - targetHitbox.Position).Magnitude
-					-- Only warp if not already standing on the pad (or cooldown >= 8s)
+					local dist = (root.Position - rankedPad.Position).Magnitude
+					-- Only warp if not already standing on the Ranked pad (or cooldown >= 8s)
 					if dist > 10 or (now - (Loops.PvpState.lastPadWarpAt or 0)) >= 8 then
 						Loops.lastPvpAt = now
 						Loops.PvpState.lastPadWarpAt = now
 						if dist > 10 then
-							root.CFrame = targetHitbox.CFrame + Vector3.new(0, 3, 0)
+							root.CFrame = rankedPad.CFrame + Vector3.new(0, 3, 0)
 							task.wait(0.2)
 						end
 						local pvpReq = Net.Remote("PvpRequest")
@@ -5322,7 +5359,7 @@ local function main()
 								Loops.PvpState.inQueue = true
 							end
 						end
-						logAction("PVP", "เข้าแท่นคิว PvP: " .. (rankedPad and "Ranked" or targetHitbox.Parent.Name), true)
+						logAction("PVP", "เข้าแท่นคิว Ranked PvP อัตโนมัติ", true)
 					end
 					return
 				end
