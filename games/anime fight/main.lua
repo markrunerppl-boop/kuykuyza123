@@ -4964,10 +4964,12 @@ local function main()
 	Loops.PvpState = {
 		bound = false,
 		inMatch = false,
+		inQueue = false,
 		phase = "",
 		lastBanAt = 0,
 		lastPickAt = 0,
 		lastEndAt = 0,
+		lastPadWarpAt = 0,
 		banned = {},
 	}
 
@@ -5130,11 +5132,16 @@ local function main()
 			local t = tostring(payload.t or "")
 			if t == "match" or t == "found" then
 				Loops.PvpState.inMatch = true
+				Loops.PvpState.inQueue = false
 				Loops.PvpState.phase = t
 				table.clear(Loops.PvpState.banned)
-			elseif t == "idle" then
+			elseif t == "queue" or t == "pad" then
+				Loops.PvpState.inQueue = true
+				Loops.PvpState.phase = t
+			elseif t == "idle" or t == "padLeft" then
 				Loops.PvpState.inMatch = false
-				Loops.PvpState.phase = "idle"
+				Loops.PvpState.inQueue = false
+				Loops.PvpState.phase = t
 			elseif t == "banned" then
 				if payload.mine then Loops.PvpState.banned[tostring(payload.mine)] = true end
 				if payload.theirs then Loops.PvpState.banned[tostring(payload.theirs)] = true end
@@ -5188,6 +5195,7 @@ local function main()
 				Loops.PvpState.phase = "round"
 			elseif payload.won ~= nil or payload.draw ~= nil or t == "ended" or t == "over" or t == "result" then
 				Loops.PvpState.inMatch = false
+				Loops.PvpState.inQueue = false
 				Loops.PvpState.phase = "ended"
 				Loops.PvpState.lastEndAt = os.clock()
 				Loops.lastPvpAt = 0
@@ -5200,8 +5208,22 @@ local function main()
 	function Loops.AutoPvpTick()
 		Loops.BindPvpEvents()
 		if os.clock() - Loops.lastPvpAt < 1.2 then return end
-		local isPvp = PlaceId == 128608990840351 or LocalPlayer:GetAttribute("BattleKind") == "Pvp" or LocalPlayer:GetAttribute("PvpSide") ~= nil or LocalPlayer:GetAttribute("PvpMatch") == true
+		local bk = tostring(LocalPlayer:GetAttribute("BattleKind") or "")
+		local pvpMatchAttr = LocalPlayer:GetAttribute("PvpMatch")
+		local inPvpMatchAttr = pvpMatchAttr ~= nil and pvpMatchAttr ~= false and pvpMatchAttr ~= ""
+		local isPvp = PlaceId == 128608990840351 or bk == "PvP" or bk == "Pvp" or LocalPlayer:GetAttribute("PvpSide") ~= nil or inPvpMatchAttr
 		local pg = LocalPlayer:FindFirstChild("PlayerGui")
+
+		-- Auto-dismiss Rank Up / Promotion overlay ("Click anywhere to continue") so EndScreen can open
+		local pvpGui = pg and pg:FindFirstChild("Pvp")
+		if pvpGui then
+			for _, child in ipairs(pvpGui:GetChildren()) do
+				if child:IsA("GuiButton") and child.Visible and (child.Name:lower():find("rank") or child.Name:lower():find("promo") or child.Name:lower():find("overlay")) then
+					if firesignal then pcall(firesignal, child.Activated) end
+				end
+			end
+		end
+
 		local results = pg and pg:FindFirstChild("Results")
 		local endScreen = results and results:FindFirstChild("EndScreen")
 		if endScreen and endScreen:IsA("GuiObject") and endScreen.Visible and isPvp then
@@ -5220,6 +5242,7 @@ local function main()
 					if pvpReq and pvpReq:IsA("RemoteFunction") then
 						local ok, res = Net.Invoke(pvpReq, "Rematch")
 						if ok and res ~= false then
+							Loops.PvpState.inQueue = true
 							logAction("PVP", "ส่งคำสั่งเล่น PvP อีกครั้ง (Rematch)", true)
 							return
 						end
@@ -5246,14 +5269,21 @@ local function main()
 			return
 		end
 
-		if Loops.PvpState.inMatch or LocalPlayer:GetAttribute("PvpMatch") == true then return end
+		-- Do NOT queue/warp if currently in a match or battle
+		if Loops.PvpState.inMatch or inPvpMatchAttr then return end
 		if LocalPlayer:GetAttribute("PvpLocked") == true or LocalPlayer:GetAttribute("InBattle") == true then return end
-		-- Wait briefly after a match ends before re-queueing
-		if Loops.PvpState.lastEndAt > 0 and (os.clock() - Loops.PvpState.lastEndAt) < 1.5 then return end
-		-- Skip if already queued in UI
+		-- Do NOT warp if already queued (prevents bouncing/resetting queue timer on the Ranked gate)
 		local raidUI = pg and pg:FindFirstChild("RaidUI")
 		local queuedFrame = raidUI and raidUI:FindFirstChild("Queued")
-		if queuedFrame and queuedFrame:IsA("GuiObject") and queuedFrame.Visible then return end
+		local pvpQueueBar = pvpGui and pvpGui:FindFirstChild("QueueBar")
+		if Loops.PvpState.inQueue
+			or (queuedFrame and queuedFrame:IsA("GuiObject") and queuedFrame.Visible)
+			or (pvpQueueBar and pvpQueueBar:IsA("GuiObject") and pvpQueueBar.Visible)
+		then
+			return
+		end
+		-- Wait briefly after match ends so EndScreen/RankUp can appear first
+		if Loops.PvpState.lastEndAt > 0 and (os.clock() - Loops.PvpState.lastEndAt) < 3.5 then return end
 
 		local lobby = Workspace:FindFirstChild("Lobby")
 		local pvpQueues = lobby and (lobby:FindFirstChild("Queues") or lobby:FindFirstChild("PvpQueues") or lobby:FindFirstChild("PVPQueues"))
@@ -5275,14 +5305,25 @@ local function main()
 				end
 				local targetHitbox = rankedPad or fallbackPad
 				if targetHitbox then
-					Loops.lastPvpAt = os.clock()
-					root.CFrame = targetHitbox.CFrame + Vector3.new(0, 3, 0)
-					local pvpReq = Net.Remote("PvpRequest")
-					if pvpReq and pvpReq:IsA("RemoteFunction") then
-						task.wait(0.15)
-						Net.Invoke(pvpReq, "PadPlay")
+					local now = os.clock()
+					local dist = (root.Position - targetHitbox.Position).Magnitude
+					-- Only warp if not already standing on the pad (or cooldown >= 8s)
+					if dist > 10 or (now - (Loops.PvpState.lastPadWarpAt or 0)) >= 8 then
+						Loops.lastPvpAt = now
+						Loops.PvpState.lastPadWarpAt = now
+						if dist > 10 then
+							root.CFrame = targetHitbox.CFrame + Vector3.new(0, 3, 0)
+							task.wait(0.2)
+						end
+						local pvpReq = Net.Remote("PvpRequest")
+						if pvpReq and pvpReq:IsA("RemoteFunction") then
+							local ok, res = Net.Invoke(pvpReq, "PadPlay")
+							if ok and res ~= false then
+								Loops.PvpState.inQueue = true
+							end
+						end
+						logAction("PVP", "เข้าแท่นคิว PvP: " .. (rankedPad and "Ranked" or targetHitbox.Parent.Name), true)
 					end
-					logAction("PVP", "เข้าแท่นคิว PvP: " .. (rankedPad and "Ranked" or targetHitbox.Parent.Name), true)
 					return
 				end
 			end
