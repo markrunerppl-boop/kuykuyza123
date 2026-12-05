@@ -383,6 +383,7 @@ function GameData.Refresh()
     local clientFolder = ReplicatedStorage:FindFirstChild("Client")
 
     GameData.Shared.Defs = safeRequire(sharedFolder, "Defs")
+    GameData.Shared.Story = safeRequire(sharedFolder, "Story")
     GameData.Shared.Dungeon = safeRequire(sharedFolder, "Dungeon")
     GameData.Shared.BossRush = safeRequire(sharedFolder, "BossRush")
     GameData.Shared.WorldBoss = safeRequire(sharedFolder, "WorldBoss")
@@ -393,8 +394,19 @@ function GameData.Refresh()
     GameData.Shared.Tavern = safeRequire(sharedFolder, "Tavern")
     GameData.Shared.Ramen = safeRequire(sharedFolder, "Ramen")
 
+    GameData.Client.UI = safeRequire(clientFolder, "UI")
     GameData.Client.PetsUI = safeRequire(clientFolder, "PetsUI")
     GameData.Client.BannerUI = safeRequire(clientFolder, "BannerUI")
+
+    -- Sync live PlayerData from Client.UI.data() immediately (handles mid-game injection)
+    if GameData.Client.UI and type(GameData.Client.UI.data) == "function" then
+        local okData, liveData = pcall(GameData.Client.UI.data)
+        if okData and type(liveData) == "table" then
+            for k, v in pairs(liveData) do
+                Stats.PlayerData[k] = v
+            end
+        end
+    end
 
     -- Read Real-Time Attributes from ReplicatedStorage
     Stats.LiveMap.FeaturedMythic = tostring(ReplicatedStorage:GetAttribute("FeaturedMythic") or "N/A")
@@ -659,9 +671,21 @@ function Loops.StartAll()
         end
     end)
 
-    -- Loop 2: Combat Settings Sync (Auto Battle, Max Speed, Story Auto, Raid Auto, Boss Rush Auto)
+    -- Loop 2: Combat Settings Sync + Story & BossRush Auto-Starter
     task.spawn(function()
+        local lastStoryTry = 0
+        local lastRushTry = 0
+        local lastSpeedSent = 0
         while Core.IsAlive() do
+            if GameData.Client.UI and type(GameData.Client.UI.data) == "function" then
+                local okD, liveD = pcall(GameData.Client.UI.data)
+                if okD and type(liveD) == "table" then
+                    for k, v in pairs(liveD) do
+                        Stats.PlayerData[k] = v
+                    end
+                end
+            end
+
             local pData = Stats.PlayerData
 
             if Config.State.AutoBattle then
@@ -675,8 +699,12 @@ function Loops.StartAll()
 
             if Config.State.AutoMaxSpeed then
                 local targetSpd = Helpers.GetSafeMaxSpeed()
-                if tonumber(pData.speed) ~= targetSpd and tonumber(Stats.BattleState.speed) ~= targetSpd then
-                    Net.Fire("Setting", "speed", targetSpd)
+                if tonumber(pData.speed) ~= targetSpd or tonumber(Stats.BattleState.speed) ~= targetSpd then
+                    if os.clock() - lastSpeedSent >= 3 then
+                        lastSpeedSent = os.clock()
+                        Net.Fire("Setting", "speed", targetSpd)
+                        pData.speed = targetSpd
+                    end
                 end
             end
 
@@ -684,12 +712,34 @@ function Loops.StartAll()
                 local wantStory = (Config.State.StoryMode == "repeat") and "repeat" or true
                 if pData.storyAuto ~= wantStory then
                     Net.Fire("Setting", "storyAuto", wantStory)
+                    pData.storyAuto = wantStory
+                end
+                if os.clock() - lastStoryTry >= 6 then
+                    lastStoryTry = os.clock()
+                    local diffId = 1
+                    local stageIdx = 1
+                    local storyMod = GameData.Shared.Story
+                    if storyMod and type(storyMod.Prog) == "function" and type(storyMod.Next) == "function" then
+                        local okS, nextStage = pcall(function()
+                            return storyMod.Next(storyMod.Prog(pData, diffId))
+                        end)
+                        if okS and tonumber(nextStage) and tonumber(nextStage) >= 1 then
+                            stageIdx = tonumber(nextStage)
+                        end
+                    end
+                    local okStart, resStart = Net.Invoke("Story", 3.5, "start", stageIdx, diffId)
+                    if okStart and type(resStart) == "table" and resStart.ok then
+                        Stats.Counters.Fights += 1
+                        logAction("STORY", "Started Stage #" .. tostring(stageIdx))
+                        notifyStateChanged()
+                    end
                 end
             end
 
             if Config.State.AutoRaid then
                 if pData.raidAuto ~= true then
                     Net.Fire("Setting", "raidAuto", true)
+                    pData.raidAuto = true
                 end
             end
 
@@ -697,6 +747,20 @@ function Loops.StartAll()
                 local opts = type(pData.opts) == "table" and pData.opts or nil
                 if not opts or opts.rushAuto ~= true then
                     Net.Fire("Setting", "opt", { "rushAuto", true })
+                end
+                if os.clock() - lastRushTry >= 10 then
+                    lastRushTry = os.clock()
+                    local rushId = "bijuu"
+                    local brMod = GameData.Shared.BossRush
+                    if brMod and type(brMod.Rushes) == "table" and brMod.Rushes[1] and brMod.Rushes[1].id then
+                        rushId = tostring(brMod.Rushes[1].id)
+                    end
+                    local okRush, resRush = Net.Invoke("Rush", 3.5, "start", rushId)
+                    if okRush and type(resRush) == "table" and resRush.ok then
+                        Stats.Counters.Fights += 1
+                        logAction("RUSH", "Started Boss Rush: " .. rushId)
+                        notifyStateChanged()
+                    end
                 end
             end
 
@@ -855,11 +919,12 @@ function Loops.StartAll()
         end
     end)
 
-    -- Loop 5: Auto Roll / Summon (Dynamic SummonWait & Banner Tier)
+    -- Loop 5: Auto Roll / Summon (Dynamic SummonWait, FeaturedNow & Banner Tier)
     task.spawn(function()
+        local lastRollErrLog = 0
         while Core.IsAlive() do
             if Config.State.AutoRoll then
-                local count = tonumber(Config.State.RollCount) or 10
+                local count = (tonumber(Config.State.RollCount) == 1) and 1 or 10
                 local waitGap = 1.2
                 if GameData.Shared.Defs and type(GameData.Shared.Defs.SummonWait) == "function" then
                     local okW, w = pcall(GameData.Shared.Defs.SummonWait, count)
@@ -868,17 +933,29 @@ function Loops.StartAll()
                     end
                 end
 
+                local featuredKey = nil
                 local tierId = nil
-                if GameData.Client.BannerUI and type(GameData.Client.BannerUI.TierId) == "function" then
-                    local okT, tid = pcall(GameData.Client.BannerUI.TierId)
-                    if okT then tierId = tid end
+                if GameData.Client.BannerUI then
+                    if type(GameData.Client.BannerUI.FeaturedNow) == "function" then
+                        local okF, fk = pcall(GameData.Client.BannerUI.FeaturedNow)
+                        if okF then featuredKey = fk end
+                    end
+                    if type(GameData.Client.BannerUI.TierId) == "function" then
+                        local okT, tid = pcall(GameData.Client.BannerUI.TierId)
+                        if okT then tierId = tid end
+                    end
                 end
 
-                local okRoll, resRoll = Net.Invoke("Roll", 4.0, count, nil, nil, nil, tierId)
-                if okRoll and type(resRoll) == "table" and resRoll.ok then
-                    Stats.Counters.Rolls += count
-                    logAction("ROLL", "Summoned x" .. tostring(count))
-                    notifyStateChanged()
+                local okRoll, resRoll = Net.Invoke("Roll", 4.0, count, nil, nil, featuredKey, tierId)
+                if okRoll and type(resRoll) == "table" then
+                    if resRoll.ok then
+                        Stats.Counters.Rolls += count
+                        logAction("ROLL", "Summoned x" .. tostring(count))
+                        notifyStateChanged()
+                    elseif resRoll.msg and (os.clock() - lastRollErrLog >= 8) then
+                        lastRollErrLog = os.clock()
+                        logAction("ROLL", tostring(resRoll.msg))
+                    end
                 end
                 task.wait(waitGap)
             else
@@ -887,25 +964,26 @@ function Loops.StartAll()
         end
     end)
 
-    -- Loop 6: Auto Pets (Hatch & Sell Extras via Dynamic PetsUI / Pet Remote)
+    -- Loop 6: Auto Pets (Direct Pet Remote — No UI Popup / Animation Lock)
     task.spawn(function()
         while Core.IsAlive() do
             if Config.State.AutoHatchPet then
-                local eggMode = (Config.State.PetEggMode == "beast") and "beast" or nil
+                local eggAction = (Config.State.PetEggMode == "beast") and "beast" or "hatch"
                 local hatchQty = (GameData.Shared.Pets and tonumber(GameData.Shared.Pets.HatchMany)) or 10
-                if GameData.Client.PetsUI and type(GameData.Client.PetsUI.Hatch) == "function" then
-                    local okH = pcall(GameData.Client.PetsUI.Hatch, hatchQty, eggMode)
-                    if okH then
-                        Stats.Counters.Hatches += 1
-                        logAction("PET", "Hatched x" .. tostring(hatchQty) .. " (" .. tostring(eggMode or "normal") .. ")")
-                        notifyStateChanged()
+                if GameData.Shared.Pets and type(GameData.Shared.Pets.Eggs) == "function" then
+                    local eggKind = (eggAction == "beast") and "beast" or "egg"
+                    local okE, eggCount = pcall(GameData.Shared.Pets.Eggs, Stats.PlayerData, eggKind)
+                    if okE and tonumber(eggCount) and tonumber(eggCount) > 0 then
+                        hatchQty = math.clamp(math.floor(tonumber(eggCount)), 1, hatchQty)
+                    elseif okE and tonumber(eggCount) == 0 then
+                        hatchQty = 0
                     end
-                else
-                    local actionName = (eggMode == "beast") and "hatchbeast" or "hatch"
-                    local okP, resP = Net.Invoke("Pet", 3.5, actionName, hatchQty)
-                    if okP and type(resP) == "table" and resP.ok then
-                        Stats.Counters.Hatches += 1
-                        logAction("PET", "Hatched via Remote (" .. actionName .. ")")
+                end
+                if hatchQty > 0 then
+                    local okP, resP = Net.Invoke("Pet", 3.5, eggAction, hatchQty)
+                    if okP and type(resP) == "table" and (resP.ok or resP.results) then
+                        Stats.Counters.Hatches += hatchQty
+                        logAction("PET", "Hatched x" .. tostring(hatchQty) .. " (" .. eggAction .. ")")
                         notifyStateChanged()
                     end
                 end
@@ -913,11 +991,12 @@ function Loops.StartAll()
             end
 
             if Config.State.AutoSellExtraPets then
-                if GameData.Client.PetsUI and type(GameData.Client.PetsUI.SellExtras) == "function" then
-                    pcall(GameData.Client.PetsUI.SellExtras)
-                    logAction("PET", "Triggered Sell Extra Pets")
+                local okSell, resSell = Net.Invoke("Pet", 3.5, "extras")
+                if okSell and type(resSell) == "table" and resSell.ok and (tonumber(resSell.sold) or 0) > 0 then
+                    logAction("PET", "Sold " .. tostring(resSell.sold) .. " extra pets")
+                    notifyStateChanged()
                 end
-                task.wait(4)
+                task.wait(5)
             end
 
             task.wait(1)
@@ -1473,9 +1552,29 @@ function UI.Build()
             Net.Fire("Setting", "speed", Helpers.GetSafeMaxSpeed())
         end
     end)
-    addToggle(pCombat, "Auto Story", "เล่นเนื้อเรื่องต่อเนื่องตามโหมดที่เลือก", "AutoStory", function(on)
+    addToggle(pCombat, "Auto Story", "เล่นเนื้อเรื่องต่อเนื่อง + กดเข้าด่านอัตโนมัติ", "AutoStory", function(on)
         local mode = (Config.State.StoryMode == "repeat") and "repeat" or true
         Net.Fire("Setting", "storyAuto", on and mode or false)
+        if on then
+            task.spawn(function()
+                local stageIdx = 1
+                local storyMod = GameData.Shared.Story
+                if storyMod and type(storyMod.Prog) == "function" and type(storyMod.Next) == "function" then
+                    local okS, nextStage = pcall(function()
+                        return storyMod.Next(storyMod.Prog(Stats.PlayerData, 1))
+                    end)
+                    if okS and tonumber(nextStage) and tonumber(nextStage) >= 1 then
+                        stageIdx = tonumber(nextStage)
+                    end
+                end
+                local okStart, resStart = Net.Invoke("Story", 3.5, "start", stageIdx, 1)
+                if okStart and type(resStart) == "table" and resStart.ok then
+                    Stats.Counters.Fights += 1
+                    logAction("STORY", "Started Stage #" .. tostring(stageIdx))
+                    notifyStateChanged()
+                end
+            end)
+        end
     end)
     addCycleSelector(pCombat, "Story Mode", "StoryMode", { "next", "repeat" }, function(val)
         if Config.State.AutoStory then
@@ -1515,7 +1614,7 @@ function UI.Build()
     local pSummon = UI.Pages.Summon
     addSectionHeader(pSummon, "AUTO SUMMON (BANNER SYNCED)")
     addToggle(pSummon, "Auto Roll / Summon", "สุ่มตามคูลดาวน์จริงจาก Shared.Defs.SummonWait", "AutoRoll")
-    addCycleSelector(pSummon, "Roll Quantity", "RollCount", { 1, 10, 50 })
+    addCycleSelector(pSummon, "Roll Quantity", "RollCount", { 1, 10 })
 
     addSectionHeader(pSummon, "PROMO CODE REDEEMER")
     local codeBox = Instance.new("TextBox")
