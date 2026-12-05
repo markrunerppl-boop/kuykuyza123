@@ -4983,18 +4983,21 @@ local function main()
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (94/100): Main Meta (Tank Revive + Full-Board Execute + Anti-Heal + Speed + Healer Revive)
-		{ name = "Team 1 (Main Meta)", units = { "Salter", "Gilgamesh", "Chainsaw Devil", "Joy Boy", "Bird Guy" } },
-		-- Team 2 (79/100): 2-Godly + 2-Bloodmoon (+9.45% TeamBonus)
-		{ name = "Team 2 (2-Godly Bonus)", units = { "Salter", "Gilgamesh", "Blossom", "Joy Boy", "Bird Guy" } },
-		-- Team 3 (94/100): Anti-Caster / Backup Meta
-		{ name = "Team 3 (Anti-Caster)", units = { "Salter", "Asta", "Sin of Pride", "Joy Boy", "Bird Guy" } },
+		-- Team 1 (94/100): Shield + Execute Meta (Vigito +20% Shield/+25% Dmg + Salter + Gilgamesh + Joy Boy + Bird Guy)
+		{ name = "Team 1 (Vigito Meta)", units = { "Salter", "Gilgamesh", "Vigito", "Joy Boy", "Bird Guy" } },
+		-- Team 2 (94/100): Anti-Heal Meta (Fallback if Vigito is banned/unowned)
+		{ name = "Team 2 (Chainsaw Meta)", units = { "Salter", "Gilgamesh", "Chainsaw Devil", "Joy Boy", "Bird Guy" } },
+		-- Team 3 (79/100): 2-Godly/Fusion Bonus (+9.45% TeamBonus)
+		{ name = "Team 3 (Vigito Bonus)", units = { "Salter", "Vigito", "Blossom", "Joy Boy", "Bird Guy" } },
 	}
 
 	Helpers.PvpFallbackPool = {
+		"Vigito",
 		"Salter",
 		"Gilgamesh",
 		"Chainsaw Devil",
+		"Mugetsu",
+		"White Beard",
 		"Sin of Pride",
 		"Asta",
 		"Joy Boy",
