@@ -4977,8 +4977,8 @@ local function main()
 
 	Helpers.PvpBanPriority = {
 		"Mugetsu",
-		"White Beard",
 		"DIO",
+		"White Beard",
 		"Tsunade",
 		"Shadow Monarch",
 		"Frost Captain (Bankai)",
@@ -4991,8 +4991,8 @@ local function main()
 		{ name = "Team 1 (Vigito + Chainsaw 79/100)", units = { "Vigito", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy", "Bird Guy" } },
 		-- Team 2 (79/100 | +9.45% Bonus): Backup when Vigito is banned (Gilgamesh Execute + Chainsaw + Knight King + Joy Boy + Bird Guy)
 		{ name = "Team 2 (Gilgamesh + Chainsaw 79/100)", units = { "Gilgamesh", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy", "Bird Guy" } },
-		-- Team 3 (94/100 | +2.7% Bonus): Backup when Vigito & Gilgamesh/Knight King are banned (Salter + Chainsaw + Asta + Joy Boy + Bird Guy)
-		{ name = "Team 3 (Salter + Chainsaw + Asta 94/100)", units = { "Salter", "Chainsaw Devil", "Asta", "Joy Boy", "Bird Guy" } },
+		-- Team 3 (94/100 | +2.7% Bonus): Backup when Vigito & Gilgamesh/Knight King are banned (Salter + Chainsaw + Resurreccion AoE)
+		{ name = "Team 3 (Salter + Chainsaw + Resurreccion 94/100)", units = { "Salter", "Chainsaw Devil", "Resurreccion", "Joy Boy", "Bird Guy" } },
 	}
 
 	Helpers.PvpRoleBackups = {
@@ -5006,14 +5006,15 @@ local function main()
 			"Gilgamesh",
 			"Mugetsu",
 			"White Beard",
+			"Resurreccion",
 			"Sin of Pride",
+			"Frost Captain (Bankai)",
 			"Asta",
 			"Gujo",
 			"GreyBeard",
 			"Celeste",
 			"King Crimsen",
 			"Lelouche",
-			"Resurreccion",
 			"Adult Gon",
 		},
 	}
