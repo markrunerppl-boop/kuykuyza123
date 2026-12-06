@@ -4987,12 +4987,12 @@ local function main()
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (79/100 | +9.45% Bonus | Eff 216.7K): Vigito + Chainsaw Devil (replaces Blossom) + Knight King + Joy Boy + Bird Guy
+		-- Team 1 (79/100 | +9.45% Bonus): Vigito + Chainsaw Devil + Knight King + Joy Boy + Bird Guy
 		{ name = "Team 1 (Vigito + Chainsaw 79/100)", units = { "Vigito", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy", "Bird Guy" } },
-		-- Team 2 (64/100 | +16.2% Bonus | Eff 225.4K): Backup when Vigito is banned (Chainsaw + Blossom)
-		{ name = "Team 2 (Chainsaw + Blossom 64/100)", units = { "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy", "Blossom", "Bird Guy" } },
-		-- Team 3 (64/100 | +16.2% Bonus | Eff 225.4K): Backup when Knight King or Vigito is banned (Chainsaw + Lamillion)
-		{ name = "Team 3 (Chainsaw + Lamillion 64/100)", units = { "Chainsaw Devil", "Lamillion", "Joy Boy", "Blossom", "Bird Guy" } },
+		-- Team 2 (79/100 | +9.45% Bonus): Backup when Vigito is banned (Gilgamesh Execute + Chainsaw + Knight King + Joy Boy + Bird Guy)
+		{ name = "Team 2 (Gilgamesh + Chainsaw 79/100)", units = { "Gilgamesh", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy", "Bird Guy" } },
+		-- Team 3 (94/100 | +2.7% Bonus): Backup when Vigito & Gilgamesh/Knight King are banned (Salter + Chainsaw + Asta + Joy Boy + Bird Guy)
+		{ name = "Team 3 (Salter + Chainsaw + Asta 94/100)", units = { "Salter", "Chainsaw Devil", "Asta", "Joy Boy", "Bird Guy" } },
 	}
 
 	Helpers.PvpRoleBackups = {
