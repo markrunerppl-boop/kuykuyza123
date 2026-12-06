@@ -543,6 +543,40 @@ function Helpers.IsInStory()
     return false
 end
 
+function Helpers.IsRaidResultVisible()
+    local pGui = LocalPlayer:FindFirstChild("PlayerGui")
+    local rb = pGui and pGui:FindFirstChild("RollBrawl")
+    if rb then
+        local raidRes = rb:FindFirstChild("RaidResult", true)
+        if raidRes and raidRes:IsA("GuiObject") and raidRes.Visible then
+            return true
+        end
+    end
+    return false
+end
+
+function Helpers.IsMultiRaidBoss()
+    local selected = Config.State.RaidBosses
+    if type(selected) ~= "table" or #selected < 2 then
+        return false
+    end
+    local allOpts = Helpers.GetRaidBossOptions()
+    local validMap = {}
+    for _, opt in ipairs(allOpts) do
+        validMap[opt.value] = true
+    end
+    local count = 0
+    for _, key in ipairs(selected) do
+        if validMap[tostring(key)] then
+            count += 1
+            if count >= 2 then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 function Helpers.IsInRaid()
     local pGui = LocalPlayer:FindFirstChild("PlayerGui")
     local rb = pGui and pGui:FindFirstChild("RollBrawl")
@@ -917,22 +951,34 @@ function Loops.StartAll()
             end
 
             if Config.State.AutoRaid then
-                if pData.raidAuto ~= true then
-                    Net.Fire("Setting", "raidAuto", true)
-                    pData.raidAuto = true
+                local isMulti = Helpers.IsMultiRaidBoss()
+                local wantAuto = not isMulti
+                if pData.raidAuto ~= wantAuto then
+                    Net.Fire("Setting", "raidAuto", wantAuto)
+                    pData.raidAuto = wantAuto
                 end
-                if not Helpers.IsInSpecialMode() and (os.clock() - lastRaidTry >= 8) then
+
+                if Helpers.IsRaidResultVisible() then
+                    if isMulti then
+                        local okBack, resBack = Net.Invoke("Raid", 3.5, "back")
+                        if okBack and type(resBack) == "table" and resBack.ok then
+                            logAction("RAID", "Round finished -> rotating to next boss")
+                        end
+                        lastRaidTry = 0
+                        task.wait(0.8)
+                    end
+                elseif not Helpers.IsInSpecialMode() and (os.clock() - lastRaidTry >= 6) then
                     lastRaidTry = os.clock()
                     local raidMod = GameData.Shared.Raid
                     local maxDiff = (raidMod and type(raidMod.Diffs) == "table" and #raidMod.Diffs > 0) and #raidMod.Diffs or 3
                     local diffIdx = math.clamp(math.floor(tonumber(Config.State.RaidDiff) or 1), 1, maxDiff)
                     local bossKey, nextCursor = Helpers.GetNextRaidBoss(raidBossCursor)
-                    raidBossCursor = nextCursor
                     local okCreate, resCreate = Net.Invoke("Raid", 3.5, "create", diffIdx, bossKey)
                     if okCreate and type(resCreate) == "table" and resCreate.ok then
                         task.wait(0.2)
                         local okStart, resStart = Net.Invoke("Raid", 3.5, "start")
                         if okStart and type(resStart) == "table" and resStart.ok then
+                            raidBossCursor = nextCursor
                             Stats.Counters.Fights += 1
                             local diffName = (raidMod and type(raidMod.Diffs) == "table" and raidMod.Diffs[diffIdx] and raidMod.Diffs[diffIdx].name) or ("Diff " .. tostring(diffIdx))
                             local bossName = (raidMod and type(raidMod.Bosses) == "table" and raidMod.Bosses[bossKey] and raidMod.Bosses[bossKey].name) or bossKey
@@ -2153,10 +2199,18 @@ function UI.Build()
         end
     end)
     addToggle(pCombat, "Auto Raid", "เปิดระบบลง Raid อัตโนมัติ (ตามระดับและบอสที่เลือก)", "AutoRaid", function(on)
-        Net.Fire("Setting", "raidAuto", on)
+        local wantAuto = on and (not Helpers.IsMultiRaidBoss()) or false
+        Net.Fire("Setting", "raidAuto", wantAuto)
+        Stats.PlayerData.raidAuto = wantAuto
     end)
     addDropdown(pCombat, "Raid Difficulty", "RaidDiff", Helpers.GetRaidDiffOptions)
-    addMultiDropdown(pCombat, "Raid Bosses", "RaidBosses", Helpers.GetRaidBossOptions)
+    addMultiDropdown(pCombat, "Raid Bosses", "RaidBosses", Helpers.GetRaidBossOptions, function()
+        if Config.State.AutoRaid then
+            local wantAuto = not Helpers.IsMultiRaidBoss()
+            Net.Fire("Setting", "raidAuto", wantAuto)
+            Stats.PlayerData.raidAuto = wantAuto
+        end
+    end)
     addToggle(pCombat, "Auto Boss Rush", "เปิดระบบ Boss Rush อัตโนมัติ", "AutoBossRush", function(on)
         Net.Fire("Setting", "opt", { "rushAuto", on })
     end)
