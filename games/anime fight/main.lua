@@ -4974,21 +4974,47 @@ local function main()
 	}
 
 	Helpers.PvpBanPriority = {
+		"Mugetsu",
+		"White Beard",
+		"DIO",
 		"Tsunade",
+		"Shadow Monarch",
 		"Frost Captain (Bankai)",
 		"Resurreccion",
-		"Vigeta",
 		"Adult Gon",
-		"Hollow Lord (Vasto)",
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (94/100): Shield + Execute Meta (Vigito +20% Shield/+25% Dmg + Salter + Gilgamesh + Joy Boy + Bird Guy)
-		{ name = "Team 1 (Vigito Meta)", units = { "Salter", "Gilgamesh", "Vigito", "Joy Boy", "Bird Guy" } },
-		-- Team 2 (94/100): Anti-Heal Meta (Fallback if Vigito is banned/unowned)
-		{ name = "Team 2 (Chainsaw Meta)", units = { "Salter", "Gilgamesh", "Chainsaw Devil", "Joy Boy", "Bird Guy" } },
-		-- Team 3 (79/100): 2-Godly/Fusion Bonus (+9.45% TeamBonus)
-		{ name = "Team 3 (Vigito Bonus)", units = { "Salter", "Vigito", "Blossom", "Joy Boy", "Bird Guy" } },
+		-- Team 1 (94/100): Top-1 Shield + Execute Meta
+		{ name = "Team 1 (Vigito + Gilgamesh)", units = { "Salter", "Gilgamesh", "Vigito", "Joy Boy", "Bird Guy" } },
+		-- Team 2 (94/100): Backup when Vigito is banned (Anti-Heal Meta)
+		{ name = "Team 2 (Chainsaw Backup)", units = { "Salter", "Gilgamesh", "Chainsaw Devil", "Joy Boy", "Bird Guy" } },
+		-- Team 3 (94/100): Backup when Gilgamesh or Chainsaw is banned (Anti-Caster Meta)
+		{ name = "Team 3 (Asta + Vigito Backup)", units = { "Salter", "Vigito", "Asta", "Joy Boy", "Bird Guy" } },
+	}
+
+	Helpers.PvpRoleBackups = {
+		Tank = { "Salter", "Knight King (Excalibur)", "Lamillion", "Ant Awakened", "Cel (Perfect)" },
+		Healer = { "Bird Guy", "Noruto (Six Paths)", "Tsunade" },
+		Carry = {
+			"Vigito",
+			"Gilgamesh",
+			"Chainsaw Devil",
+			"Mugetsu",
+			"White Beard",
+			"Sin of Pride",
+			"Asta",
+			"Joy Boy",
+			"Blossom",
+			"Resurreccion",
+			"Adult Gon",
+			"Frost Captain (Bankai)",
+			"Gujo",
+			"GreyBeard",
+			"Celeste",
+			"King Crimsen",
+			"Lelouche",
+		},
 	}
 
 	Helpers.PvpFallbackPool = {
@@ -5108,21 +5134,34 @@ local function main()
 			end
 		end
 
-		-- Fallback: compose best available 5-unit team respecting bans & budget
+		-- Role-based backup plan: always secure 1 Tank + 1 Healer + 3 Carry/Support within budget
 		local ids, pickedNames, usedCost = {}, {}, 0
-		for _, uname in ipairs(Helpers.PvpFallbackPool) do
-			if #ids >= maxTeam then break end
-			if not banned[uname] and not pickedNames[uname] then
-				local uid = Helpers.FindBestPvpUnitId(uname, roster)
-				local cost = Helpers.GetPvpUnitCost(uname, pvpCfg)
-				if uid and (usedCost + cost) <= maxBudget then
-					table.insert(ids, uid)
-					pickedNames[uname] = true
-					usedCost += cost
+		local function tryPickFrom(pool, limit)
+			local added = 0
+			for _, uname in ipairs(pool) do
+				if #ids >= maxTeam or added >= limit then break end
+				if not banned[uname] and not pickedNames[uname] then
+					local uid = Helpers.FindBestPvpUnitId(uname, roster)
+					local cost = Helpers.GetPvpUnitCost(uname, pvpCfg)
+					if uid and (usedCost + cost) <= maxBudget then
+						table.insert(ids, uid)
+						pickedNames[uname] = true
+						usedCost += cost
+						added += 1
+					end
 				end
 			end
 		end
-		return ids, "Fallback Meta", usedCost
+
+		if type(Helpers.PvpRoleBackups) == "table" then
+			tryPickFrom(Helpers.PvpRoleBackups.Tank, 1)
+			tryPickFrom(Helpers.PvpRoleBackups.Healer, 1)
+			tryPickFrom(Helpers.PvpRoleBackups.Carry, maxTeam - #ids)
+		end
+		if #ids < maxTeam then
+			tryPickFrom(Helpers.PvpFallbackPool, maxTeam - #ids)
+		end
+		return ids, "Backup Plan (Role-Balanced)", usedCost
 	end
 
 	function Loops.BindPvpEvents()
