@@ -5084,6 +5084,7 @@ local function main()
 		"Mugetsu",
 		"DIO",
 		"White Beard",
+		"The Warld",
 		"Shadow Monarch",
 		"Frost Captain (Bankai)",
 		"Resurreccion",
@@ -5091,14 +5092,14 @@ local function main()
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (100/100): Double Shield + Team Heal + Anti-Heal + 3 Revives
-		{ name = "Team 1 (Vigito + Tsunade + Chainsaw)", units = { "Vigito", "Tsunade", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy" } },
-		-- Team 2 (100/100): Backup when Chainsaw Devil is banned
-		{ name = "Team 2 (Vigito + Tsunade + Gilgamesh)", units = { "Vigito", "Tsunade", "Gilgamesh", "Knight King (Excalibur)", "Joy Boy" } },
-		-- Team 3 (79/100 | +9.45% Bonus): Backup when Tsunade is banned
-		{ name = "Team 3 (Vigito + Chainsaw + Bird Guy)", units = { "Vigito", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy", "Bird Guy" } },
-		-- Team 4 (100/100): Backup when Vigito is banned
-		{ name = "Team 4 (Tsunade + Chainsaw + Gilgamesh)", units = { "Tsunade", "Chainsaw Devil", "Gilgamesh", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Team 1 (55/100 | +20.25% Bonus | Eff 230.8K): Vigito + Gear 4 Reflect + Gujo Freeze + King Crimsen Miss/Crit + Bird Guy Revive
+		{ name = "Team 1 (Vigito + Double CC 55/100)", units = { "Vigito", "Gear 4", "Gujo", "King Crimsen", "Bird Guy" } },
+		-- Team 2 (40/100 | +25.00% MAX Bonus | Eff 222.5K): Backup when Vigito is banned (Ban-Proof)
+		{ name = "Team 2 (Max +25% Bonus 40/100)", units = { "Knight King (Excalibur)", "Gear 4", "Gujo", "King Crimsen", "Bird Guy" } },
+		-- Team 3 (55/100 | +20.25% Bonus): Backup when Vigito & Knight King are banned
+		{ name = "Team 3 (Chainsaw + Double CC 55/100)", units = { "Chainsaw Devil", "Gear 4", "Gujo", "King Crimsen", "Bird Guy" } },
+		-- Team 4 (55/100 | +20.25% Bonus): Backup when Gear 4 or Bird Guy is banned
+		{ name = "Team 4 (Vigito + Ant + Noruto 55/100)", units = { "Vigito", "Ant Awakened", "Gujo", "King Crimsen", "Noruto (Six Paths)" } },
 	}
 
 	Helpers.PvpRoleBackups = {
