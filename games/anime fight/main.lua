@@ -4970,6 +4970,8 @@ local function main()
 		lastPickAt = 0,
 		lastEndAt = 0,
 		lastPadWarpAt = 0,
+		queueSetAt = 0,
+		matchSetAt = 0,
 		banned = {},
 	}
 
@@ -5174,15 +5176,20 @@ local function main()
 			local t = tostring(payload.t or "")
 			if t == "match" or t == "found" then
 				Loops.PvpState.inMatch = true
+				Loops.PvpState.matchSetAt = os.clock()
 				Loops.PvpState.inQueue = false
+				Loops.PvpState.queueSetAt = 0
 				Loops.PvpState.phase = t
 				table.clear(Loops.PvpState.banned)
 			elseif t == "queue" or t == "pad" then
 				Loops.PvpState.inQueue = true
+				Loops.PvpState.queueSetAt = os.clock()
 				Loops.PvpState.phase = t
 			elseif t == "idle" or t == "padLeft" then
 				Loops.PvpState.inMatch = false
 				Loops.PvpState.inQueue = false
+				Loops.PvpState.queueSetAt = 0
+				Loops.PvpState.matchSetAt = 0
 				Loops.PvpState.phase = t
 			elseif t == "banned" then
 				if payload.mine then Loops.PvpState.banned[tostring(payload.mine)] = true end
@@ -5259,9 +5266,13 @@ local function main()
 		-- Auto-dismiss Rank Up / Promotion overlay ("Click anywhere to continue") so EndScreen can open
 		local pvpGui = pg and pg:FindFirstChild("Pvp")
 		if pvpGui then
-			for _, child in ipairs(pvpGui:GetChildren()) do
-				if child:IsA("GuiButton") and child.Visible and (child.Name:lower():find("rank") or child.Name:lower():find("promo") or child.Name:lower():find("overlay")) then
-					if firesignal then pcall(firesignal, child.Activated) end
+			for _, desc in ipairs(pvpGui:GetDescendants()) do
+				if desc:IsA("GuiButton") and desc.Visible then
+					local dn = desc.Name:lower()
+					local txt = desc:IsA("TextButton") and desc.Text:lower() or ""
+					if dn:find("rank", 1, true) or dn:find("promo", 1, true) or dn:find("overlay", 1, true) or dn:find("dismiss", 1, true) or txt:find("continue", 1, true) then
+						if firesignal then pcall(firesignal, desc.Activated) end
+					end
 				end
 			end
 		end
@@ -5285,6 +5296,7 @@ local function main()
 						local ok, res = Net.Invoke(pvpReq, "Rematch")
 						if ok and res ~= false then
 							Loops.PvpState.inQueue = true
+							Loops.PvpState.queueSetAt = os.clock()
 							logAction("PVP", "ส่งคำสั่งเล่น PvP อีกครั้ง (Rematch)", true)
 							return
 						end
@@ -5351,21 +5363,38 @@ local function main()
 			end
 		end
 
+		-- Self-healing watchdog for UGPhone high-latency / dropped packets
+		local nowTick = os.clock()
+		local editFrameCheck = pvpGui and pvpGui:FindFirstChild("Edit")
+		local editVisible = editFrameCheck and editFrameCheck:IsA("GuiObject") and editFrameCheck.Visible
+		local raidUI = pg and pg:FindFirstChild("RaidUI")
+		local queuedFrame = raidUI and raidUI:FindFirstChild("Queued")
+		local pvpQueueBar = pvpGui and pvpGui:FindFirstChild("QueueBar")
+		local uiQueued = (queuedFrame and queuedFrame:IsA("GuiObject") and queuedFrame.Visible)
+			or (pvpQueueBar and pvpQueueBar:IsA("GuiObject") and pvpQueueBar.Visible)
+
+		if Loops.PvpState.inMatch and not inPvpMatchAttr and LocalPlayer:GetAttribute("InBattle") ~= true and not editVisible then
+			if (nowTick - (Loops.PvpState.matchSetAt or 0)) >= 6.0 then
+				Loops.PvpState.inMatch = false
+				Loops.PvpState.matchSetAt = 0
+			end
+		end
+		if Loops.PvpState.inQueue and not uiQueued then
+			if (nowTick - (Loops.PvpState.queueSetAt or 0)) >= 4.0 then
+				Loops.PvpState.inQueue = false
+				Loops.PvpState.queueSetAt = 0
+			end
+		end
+
 		-- Do NOT queue/warp if currently in a match or battle
 		if Loops.PvpState.inMatch or inPvpMatchAttr then return end
 		if LocalPlayer:GetAttribute("PvpLocked") == true or LocalPlayer:GetAttribute("InBattle") == true then return end
 		-- Do NOT warp if already queued (prevents bouncing/resetting queue timer on the Ranked gate)
-		local raidUI = pg and pg:FindFirstChild("RaidUI")
-		local queuedFrame = raidUI and raidUI:FindFirstChild("Queued")
-		local pvpQueueBar = pvpGui and pvpGui:FindFirstChild("QueueBar")
-		if Loops.PvpState.inQueue
-			or (queuedFrame and queuedFrame:IsA("GuiObject") and queuedFrame.Visible)
-			or (pvpQueueBar and pvpQueueBar:IsA("GuiObject") and pvpQueueBar.Visible)
-		then
+		if Loops.PvpState.inQueue or uiQueued then
 			return
 		end
 		-- Wait briefly after match ends so EndScreen/RankUp can appear first
-		if Loops.PvpState.lastEndAt > 0 and (os.clock() - Loops.PvpState.lastEndAt) < 3.5 then return end
+		if Loops.PvpState.lastEndAt > 0 and (nowTick - Loops.PvpState.lastEndAt) < 3.0 then return end
 
 		-- RANKED ONLY: only enter pads with PvpMode == "Ranked"
 		local lobby = Workspace:FindFirstChild("Lobby")
@@ -5386,19 +5415,28 @@ local function main()
 				if rankedPad then
 					local now = os.clock()
 					local dist = (root.Position - rankedPad.Position).Magnitude
-					-- Only warp if not already standing on the Ranked pad (or cooldown >= 8s)
-					if dist > 10 or (now - (Loops.PvpState.lastPadWarpAt or 0)) >= 8 then
+					local elapsedWarp = now - (Loops.PvpState.lastPadWarpAt or 0)
+					if dist > 2.5 or elapsedWarp >= 7.0 then
 						Loops.lastPvpAt = now
 						Loops.PvpState.lastPadWarpAt = now
-						if dist > 10 then
-							root.CFrame = rankedPad.CFrame + Vector3.new(0, 3, 0)
-							task.wait(0.2)
+						-- If already close to pad but still not queued after 7s, step out briefly to force a fresh Touched event on UGPhone
+						if dist <= 2.5 and elapsedWarp >= 7.0 then
+							root.CFrame = rankedPad.CFrame + Vector3.new(0, 2.5, 14)
+							task.wait(0.25)
 						end
+						root.CFrame = rankedPad.CFrame + Vector3.new(0, 2.2, 0)
+						if firetouchinterest then
+							pcall(firetouchinterest, root, rankedPad, 0)
+							task.wait(0.05)
+							pcall(firetouchinterest, root, rankedPad, 1)
+						end
+						task.wait(0.35)
 						local pvpReq = Net.Remote("PvpRequest")
 						if pvpReq and pvpReq:IsA("RemoteFunction") then
 							local ok, res = Net.Invoke(pvpReq, "PadPlay")
 							if ok and res ~= false then
 								Loops.PvpState.inQueue = true
+								Loops.PvpState.queueSetAt = os.clock()
 							end
 						end
 						logAction("PVP", "เข้าแท่นคิว Ranked PvP อัตโนมัติ", true)
