@@ -4966,6 +4966,8 @@ local function main()
 		inMatch = false,
 		inQueue = false,
 		phase = "",
+		bannedDone = false,
+		pickedDone = false,
 		lastBanAt = 0,
 		lastPickAt = 0,
 		lastEndAt = 0,
@@ -4974,6 +4976,20 @@ local function main()
 		matchSetAt = 0,
 		banned = {},
 	}
+
+	function Loops.MarkPvpReadyLabel(labelText)
+		pcall(function()
+			local pg = LocalPlayer:FindFirstChild("PlayerGui")
+			local pvpGui = pg and pg:FindFirstChild("Pvp")
+			local editFrame = pvpGui and pvpGui:FindFirstChild("Edit", true)
+			local footer = editFrame and editFrame:FindFirstChild("Footer")
+			local readyBtn = footer and footer:FindFirstChild("Ready")
+			local readyTitle = readyBtn and readyBtn:FindFirstChild("Title")
+			if readyTitle and readyTitle:IsA("TextLabel") then
+				readyTitle.Text = labelText
+			end
+		end)
+	end
 
 	Helpers.PvpBanPriority = {
 		"Mugetsu",
@@ -5197,8 +5213,9 @@ local function main()
 			elseif t == "ban" then
 				Loops.PvpState.inMatch = true
 				Loops.PvpState.phase = "ban"
+				Loops.PvpState.bannedDone = false
 				if not (Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
-				if os.clock() - Loops.PvpState.lastBanAt < 0.6 then return end
+				if os.clock() - Loops.PvpState.lastBanAt < 0.5 then return end
 				Loops.PvpState.lastBanAt = os.clock()
 				task.spawn(function()
 					task.wait(0.05)
@@ -5209,6 +5226,8 @@ local function main()
 						for _, banName in ipairs(Helpers.PvpBanPriority) do
 							local ok, res = Net.Invoke(pvpReq, "Ban", banName)
 							if ok and res ~= false then
+								Loops.PvpState.bannedDone = true
+								Loops.MarkPvpReadyLabel("WAITING FOR OPPONENT...")
 								logAction("PVP", "Auto Ban: " .. banName, true)
 								return
 							end
@@ -5219,10 +5238,11 @@ local function main()
 			elseif t == "pick" then
 				Loops.PvpState.inMatch = true
 				Loops.PvpState.phase = "pick"
+				Loops.PvpState.pickedDone = false
 				if payload.bannedMine then Loops.PvpState.banned[tostring(payload.bannedMine)] = true end
 				if payload.bannedTheirs then Loops.PvpState.banned[tostring(payload.bannedTheirs)] = true end
 				if not (Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
-				if os.clock() - Loops.PvpState.lastPickAt < 0.6 then return end
+				if os.clock() - Loops.PvpState.lastPickAt < 0.5 then return end
 				Loops.PvpState.lastPickAt = os.clock()
 				local roster = payload.roster
 				local roundNum = tonumber(payload.round) or 1
@@ -5239,6 +5259,8 @@ local function main()
 					for attempt = 1, 2 do
 						local ok, res, err = Net.Invoke(pvpReq, "Pick", ids)
 						if ok and res ~= false then
+							Loops.PvpState.pickedDone = true
+							Loops.MarkPvpReadyLabel("LOCKED IN (WAITING...)")
 							logAction("PVP", string.format("Auto Pick รอบ %d: %s (%d ตัว | Cost %d)", roundNum, label, #ids, cost), true)
 							return
 						end
@@ -5251,6 +5273,7 @@ local function main()
 				end)
 			elseif t == "round" then
 				Loops.PvpState.phase = "round"
+				Loops.PvpState.pickedDone = false
 			elseif payload.won ~= nil or payload.draw ~= nil or t == "ended" or t == "over" or t == "result" then
 				Loops.PvpState.inMatch = false
 				Loops.PvpState.inQueue = false
@@ -5360,7 +5383,7 @@ local function main()
 
 		-- Fast non-blocking Ban / Pick / Lock-In sync when Edit screen is visible (no 1.0s delay)
 		if Core.Flags.AutoPvpDraft and pvpGui then
-			local editFrame = pvpGui:FindFirstChild("Edit")
+			local editFrame = pvpGui:FindFirstChild("Edit", true)
 			if editFrame and editFrame:IsA("GuiObject") and editFrame.Visible then
 				local footer = editFrame:FindFirstChild("Footer")
 				local readyBtn = footer and footer:FindFirstChild("Ready")
@@ -5371,7 +5394,7 @@ local function main()
 				local headerText = (barTitle and barTitle:IsA("TextLabel")) and barTitle.Text:upper() or ""
 				if not titleText:find("WAITING", 1, true) then
 					local nowDraft = os.clock()
-					if headerText:find("BAN", 1, true) and (nowDraft - Loops.PvpState.lastBanAt) >= 0.65 then
+					if headerText:find("BAN", 1, true) and not Loops.PvpState.bannedDone and (nowDraft - Loops.PvpState.lastBanAt) >= 0.65 then
 						Loops.PvpState.lastBanAt = nowDraft
 						task.spawn(function()
 							local pvpReq = Net.Remote("PvpRequest")
@@ -5379,13 +5402,15 @@ local function main()
 							for _, banName in ipairs(Helpers.PvpBanPriority) do
 								local ok, res = Net.Invoke(pvpReq, "Ban", banName)
 								if ok and res ~= false then
+									Loops.PvpState.bannedDone = true
+									Loops.MarkPvpReadyLabel("WAITING FOR OPPONENT...")
 									logAction("PVP", "Auto Ban (Fast): " .. banName, true)
 									return
 								end
 							end
 						end)
 						return
-					elseif (headerText:find("PICK", 1, true) or titleText:find("LOCK", 1, true)) and (nowDraft - Loops.PvpState.lastPickAt) >= 0.65 then
+					elseif (headerText:find("PICK", 1, true) or titleText:find("LOCK", 1, true)) and not Loops.PvpState.pickedDone and (nowDraft - Loops.PvpState.lastPickAt) >= 0.65 then
 						Loops.PvpState.lastPickAt = nowDraft
 						task.spawn(function()
 							local pvpReq = Net.Remote("PvpRequest")
@@ -5394,6 +5419,8 @@ local function main()
 								if #ids > 0 then
 									local ok, res = Net.Invoke(pvpReq, "Pick", ids)
 									if ok and res ~= false then
+										Loops.PvpState.pickedDone = true
+										Loops.MarkPvpReadyLabel("LOCKED IN (WAITING...)")
 										logAction("PVP", string.format("Auto Pick (Fast): %s (%d ตัว | Cost %d)", label, #ids, cost), true)
 										return
 									end
