@@ -2833,17 +2833,29 @@ function UI.Build()
         end
     end)
     if not parentGui then
-        parentGui = LocalPlayer:WaitForChild("PlayerGui", 10)
+        parentGui = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 10)
     end
 
-    local old = parentGui:FindFirstChild(Core.GuiName)
-    if old then old:Destroy() end
+    if parentGui then
+        local old = parentGui:FindFirstChild(Core.GuiName)
+        if old then old:Destroy() end
+    end
 
     local sg = Instance.new("ScreenGui")
     sg.Name = Core.GuiName
     sg.ResetOnSpawn = false
     sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    sg.Parent = parentGui
+    local parentOk = pcall(function()
+        sg.Parent = parentGui
+    end)
+    if not parentOk or not sg.Parent then
+        local fallbackGui = LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 10)
+        if fallbackGui then
+            local oldFb = fallbackGui:FindFirstChild(Core.GuiName)
+            if oldFb then oldFb:Destroy() end
+            sg.Parent = fallbackGui
+        end
+    end
     UI.Root = sg
 
     -- Main Window
@@ -3223,9 +3235,7 @@ function UI.Build()
         task.spawn(Helpers.RunPostRollSetup)
     end)
     addToggle(pSummon, "Auto Roll Crests (Legendary+ & Lock)", "สุ่มหา Crest ระดับ Legendary+ ให้ทีมและล็อคตัวที่ผ่านเกณฑ์ 24/7", "AutoCrestLegend")
-    addCycleSelector(pSummon, "Min Crest Rarity", "CrestMinRarity", function()
-        return Helpers.GetCrestRarityOptions()
-    end, function()
+    addDropdown(pSummon, "Min Crest Rarity", "CrestMinRarity", Helpers.GetCrestRarityOptions, function()
         Helpers._crestSkipSyncedRarity = nil
     end)
 
@@ -3306,10 +3316,31 @@ end
 -- ============================================================================
 -- 10. BOOTSTRAP
 -- ============================================================================
-GameData.Refresh()
-bindRealtimeListeners()
-UI.Build()
-Loops.StartAll()
+local uiOk, uiErr = xpcall(UI.Build, debug.traceback)
+if not uiOk then
+    warn("[Kuykuy Picxel] UI.Build failed:", uiErr)
+end
+
+task.spawn(function()
+    local okRef, errRef = pcall(GameData.Refresh)
+    if not okRef then
+        warn("[Kuykuy Picxel] GameData.Refresh failed:", errRef)
+    end
+    for _, fn in ipairs(UI.RefreshCallbacks) do
+        pcall(fn)
+    end
+    notifyStateChanged()
+end)
+
+local okBind, errBind = pcall(bindRealtimeListeners)
+if not okBind then
+    warn("[Kuykuy Picxel] bindRealtimeListeners failed:", errBind)
+end
+
+local okLoops, errLoops = pcall(Loops.StartAll)
+if not okLoops then
+    warn("[Kuykuy Picxel] Loops.StartAll failed:", errLoops)
+end
 
 logAction("INIT", "Loaded Picxel Legends v" .. Core.Version .. " | Config: " .. Config.StorageMode)
 notifyStateChanged()
