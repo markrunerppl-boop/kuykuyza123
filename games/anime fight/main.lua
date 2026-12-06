@@ -7981,9 +7981,10 @@ local function main()
 					modeLine = string.format("Boss: %s (%s) | BP Lv.%d", tostring(Helpers.BossToday or "-"), bossState, tonumber(LocalPlayer:GetAttribute("BattlePassLevel")) or 0)
 				else
 					local raidTokens = tonumber(LocalPlayer:GetAttribute("RaidCoins")) or 0
+					local pvpTokens = tonumber(LocalPlayer:GetAttribute("PvpTokens")) or tonumber(LocalPlayer:GetAttribute("PvpCoins")) or (type(Helpers.Inventory) == "table" and tonumber(Helpers.Inventory.pvpTokens or Helpers.Inventory.pvpCoins)) or 0
 					local raidState = (LocalPlayer:GetAttribute("BattleKind") == "Raid" and ("Wave " .. tostring(LocalPlayer:GetAttribute("BattleFloor") or 0))) or (LocalPlayer:GetAttribute("RaidLocked") == true and "Locked" or "Ready")
 					local pvpState = (LocalPlayer:GetAttribute("PvpSide") and ("Side " .. tostring(LocalPlayer:GetAttribute("PvpSide")))) or (LocalPlayer:GetAttribute("PvpLocked") == true and "Locked" or "Ready")
-					modeLine = string.format("Raid: %s (%s Tokens) | PvP: %s", raidState, Helpers.Format(raidTokens), pvpState)
+					modeLine = string.format("Raid: %s (%s) | PvP: %s (%s Tokens)", raidState, Helpers.Format(raidTokens), pvpState, Helpers.Format(pvpTokens))
 				end
 				local nextStatus = string.format("  Plot: %s | เงิน: ¥%s | ขั้นต่ำ: ¥%s\n  ซื้อ: %d กล่อง | ใช้: ¥%s\n  %s",
 					plot and plot.Name or "-", Helpers.Format(Helpers.GetCash()), Helpers.Format(tonumber(Core.Flags.MinPrice) or 0),
@@ -8033,6 +8034,27 @@ local function main()
 	Loops.StartAutoUpgradeSkill()
 	Loops.StartAntiAfk()
 	if Core.Flags.FpsBoost then FpsBoost.Enable() end
+	local initPvpTokens = tonumber(LocalPlayer:GetAttribute("PvpTokens")) or tonumber(LocalPlayer:GetAttribute("PvpCoins")) or (type(Helpers.Inventory) == "table" and tonumber(Helpers.Inventory.pvpTokens or Helpers.Inventory.pvpCoins)) or 0
+	logAction("PVP", string.format("โทเคน PvP ปัจจุบัน: %s Tokens", Helpers.Format(initPvpTokens)), true)
+	local lastNotifiedTokens = initPvpTokens
+	local function onPvpTokenChanged()
+		local cur = tonumber(LocalPlayer:GetAttribute("PvpTokens")) or tonumber(LocalPlayer:GetAttribute("PvpCoins")) or 0
+		if cur ~= lastNotifiedTokens then
+			local diff = cur - lastNotifiedTokens
+			lastNotifiedTokens = cur
+			local diffStr = diff > 0 and (" (+" .. Helpers.Format(diff) .. ")") or ""
+			logAction("PVP", string.format("โทเคน PvP: %s Tokens%s", Helpers.Format(cur), diffStr), true)
+			pcall(function()
+				game:GetService("StarterGui"):SetCore("SendNotification", {
+					Title = "🪙 PvP Tokens",
+					Text = string.format("มี %s Tokens%s", Helpers.Format(cur), diffStr),
+					Duration = 4,
+				})
+			end)
+		end
+	end
+	Core:Connect(LocalPlayer:GetAttributeChangedSignal("PvpTokens"), onPvpTokenChanged)
+	Core:Connect(LocalPlayer:GetAttributeChangedSignal("PvpCoins"), onPvpTokenChanged)
 	logAction("SYS", "โหลดสคริปต์สำเร็จ | Config: " .. Config.File, true)
 end
 
