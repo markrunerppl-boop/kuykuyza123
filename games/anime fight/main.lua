@@ -4995,7 +4995,6 @@ local function main()
 		"Mugetsu",
 		"DIO",
 		"White Beard",
-		"Tsunade",
 		"Shadow Monarch",
 		"Frost Captain (Bankai)",
 		"Resurreccion",
@@ -5003,12 +5002,14 @@ local function main()
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (79/100 | +9.45% Bonus): Vigito + Chainsaw Devil + Knight King + Joy Boy + Bird Guy
-		{ name = "Team 1 (Vigito + Chainsaw 79/100)", units = { "Vigito", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy", "Bird Guy" } },
-		-- Team 2 (79/100 | +9.45% Bonus): Backup when Vigito is banned (Gilgamesh Execute + Chainsaw + Knight King + Joy Boy + Bird Guy)
-		{ name = "Team 2 (Gilgamesh + Chainsaw 79/100)", units = { "Gilgamesh", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy", "Bird Guy" } },
-		-- Team 3 (94/100 | +2.7% Bonus): Backup when Vigito & Gilgamesh/Knight King are banned (Salter + Chainsaw + Resurreccion AoE)
-		{ name = "Team 3 (Salter + Chainsaw + Resurreccion 94/100)", units = { "Salter", "Chainsaw Devil", "Resurreccion", "Joy Boy", "Bird Guy" } },
+		-- Team 1 (100/100): Double Shield + Team Heal + Anti-Heal + 3 Revives
+		{ name = "Team 1 (Vigito + Tsunade + Chainsaw)", units = { "Vigito", "Tsunade", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Team 2 (100/100): Backup when Chainsaw Devil is banned
+		{ name = "Team 2 (Vigito + Tsunade + Gilgamesh)", units = { "Vigito", "Tsunade", "Gilgamesh", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Team 3 (79/100 | +9.45% Bonus): Backup when Tsunade is banned
+		{ name = "Team 3 (Vigito + Chainsaw + Bird Guy)", units = { "Vigito", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy", "Bird Guy" } },
+		-- Team 4 (100/100): Backup when Vigito is banned
+		{ name = "Team 4 (Tsunade + Chainsaw + Gilgamesh)", units = { "Tsunade", "Chainsaw Devil", "Gilgamesh", "Knight King (Excalibur)", "Joy Boy" } },
 	}
 
 	Helpers.PvpRoleBackups = {
@@ -7764,7 +7765,7 @@ local function main()
 		logAction("CFG", "Auto PvP: " .. (on and "ON" or "OFF"), on)
 		if on then Loops.StartAutoPvp() end
 	end)
-	UI.Toggle("Auto Ban + Pick ทีมเมต้า 1-3 อัตโนมัติ", "AutoPvpDraft")
+	UI.Toggle("Auto Ban + Pick ทีมเมต้า 1-4 อัตโนมัติ", "AutoPvpDraft")
 	UI.Toggle("เล่น PvP ซ้ำอัตโนมัติ (Replay)", "AutoPvpReplay")
 	UI.Toggle("ซื้อของร้าน PvP Shop อัตโนมัติ", "AutoBuyPvpShop", function(on)
 		logAction("CFG", "Auto Buy PvP Shop: " .. (on and "ON" or "OFF"), on)
