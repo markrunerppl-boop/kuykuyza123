@@ -645,9 +645,6 @@ function Helpers.GetRaidBossOptions()
     local opts = {}
     local raidMod = GameData.Shared.Raid
     if raidMod then
-        if type(raidMod.Refresh) == "function" then
-            pcall(raidMod.Refresh)
-        end
         local list = type(raidMod.List) == "table" and raidMod.List or nil
         local bosses = type(raidMod.Bosses) == "table" and raidMod.Bosses or nil
         if list and #list > 0 then
@@ -1410,7 +1407,11 @@ local function addCycleSelector(parent, title, configKey, options, onChanged)
 end
 
 local function normalizeOptions(optionsProvider)
-    local raw = (type(optionsProvider) == "function") and optionsProvider() or optionsProvider
+    local raw = optionsProvider
+    if type(optionsProvider) == "function" then
+        local ok, res = pcall(optionsProvider)
+        raw = ok and res or nil
+    end
     local list = {}
     if type(raw) ~= "table" then return list end
     for _, item in ipairs(raw) do
