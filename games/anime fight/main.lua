@@ -5258,28 +5258,30 @@ local function main()
 		if not pg then return false end
 		local clicked = false
 		local vim = nil
+		pcall(function() vim = game:GetService("VirtualInputManager") end)
+
+		local function tapPoint(cx, cy)
+			if not vim then return end
+			pcall(function()
+				vim:SendMouseButtonEvent(cx, cy, 0, true, game, 0)
+				task.wait(0.03)
+				vim:SendMouseButtonEvent(cx, cy, 0, false, game, 0)
+			end)
+		end
+
 		local function clickBtn(btn)
 			if not (btn and btn:IsA("GuiButton") and btn.Visible) then return end
 			clicked = true
 			if firesignal then
 				pcall(firesignal, btn.Activated)
 				pcall(firesignal, btn.MouseButton1Click)
+				pcall(firesignal, btn.MouseButton1Down)
+				pcall(firesignal, btn.MouseButton1Up)
 			end
-			if not vim then
-				pcall(function() vim = game:GetService("VirtualInputManager") end)
-			end
-			if vim then
-				local pos = btn.AbsolutePosition
-				local sz = btn.AbsoluteSize
-				if sz.X > 10 and sz.Y > 10 then
-					local cx = math.floor(pos.X + sz.X * 0.5)
-					local cy = math.floor(pos.Y + sz.Y * 0.5)
-					pcall(function()
-						vim:SendMouseButtonEvent(cx, cy, 0, true, game, 0)
-						task.wait(0.03)
-						vim:SendMouseButtonEvent(cx, cy, 0, false, game, 0)
-					end)
-				end
+			local pos = btn.AbsolutePosition
+			local sz = btn.AbsoluteSize
+			if sz.X > 10 and sz.Y > 10 then
+				tapPoint(math.floor(pos.X + sz.X * 0.5), math.floor(pos.Y + sz.Y * 0.5))
 			end
 		end
 
@@ -5290,15 +5292,31 @@ local function main()
 			clickBtn(revealBtn)
 		end
 
-		-- 2. Pvp Rank Up / RP Change / "Click anywhere to continue" overlays
-		local pvpGui = pg:FindFirstChild("Pvp")
-		if pvpGui then
-			for _, desc in ipairs(pvpGui:GetDescendants()) do
-				if desc:IsA("GuiButton") and desc.Visible then
-					local dn = desc.Name:lower()
-					local txt = desc:IsA("TextButton") and desc.Text:lower() or ""
-					if dn:find("rank", 1, true) or dn:find("promo", 1, true) or dn:find("overlay", 1, true) or dn:find("dismiss", 1, true) or dn:find("continue", 1, true) or txt:find("continue", 1, true) then
-						clickBtn(desc)
+		-- 2. Scan ALL ScreenGuis in PlayerGui for dynamic "Click anywhere to continue" / Rank Up / Ranked Victory overlays
+		for _, gui in ipairs(pg:GetChildren()) do
+			if gui:IsA("ScreenGui") and gui.Enabled and gui ~= Core._gui then
+				local foundPrompt = false
+				for _, desc in ipairs(gui:GetDescendants()) do
+					if (desc:IsA("TextLabel") or desc:IsA("TextButton")) and desc.Visible then
+						local txt = tostring(desc.Text or ""):lower()
+						if txt:find("click anywhere", 1, true) or txt:find("tap anywhere", 1, true) then
+							foundPrompt = true
+							break
+						end
+					end
+				end
+				if foundPrompt then
+					clicked = true
+					for _, desc in ipairs(gui:GetDescendants()) do
+						if desc:IsA("GuiButton") and desc.Visible then
+							clickBtn(desc)
+						end
+					end
+					-- Also send a direct center-screen click (works when overlay listens to UserInputService.InputBegan)
+					local cam = Workspace.CurrentCamera
+					if cam then
+						local vp = cam.ViewportSize
+						tapPoint(math.floor(vp.X * 0.5), math.floor(vp.Y * 0.65))
 					end
 				end
 			end
