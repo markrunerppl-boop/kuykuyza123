@@ -135,6 +135,20 @@ local Stats = {
         ActiveTarget = nil,
         DoneNotified = false,
     },
+    GemFarm = {
+        ActiveMode = "IDLE",
+        Reason = "Waiting",
+        StartGems = nil,
+        SessionGained = 0,
+        StartTime = 0,
+        NextDungeonTry = 0,
+        NextRushTry = 0,
+        NextStoryTry = 0,
+        NextClaimTry = 0,
+        NextReviveTry = 0,
+        NextSpeedTry = 0,
+        LastPower = 0,
+    },
     LiveMap = {
         FeaturedMythic = "N/A",
         FeaturedNext = "N/A",
@@ -188,6 +202,9 @@ local Config = {
     Defaults = {
         AutoBattle = false,
         AutoMaxSpeed = false,
+        AutoSmartGemFarm = false,
+        SmartGemWBTargetBags = 2, -- 1=500k dmg, 2=5M dmg, 3=25M dmg, 5=250M+
+        SmartGemMinRushPower = 120000,
         AutoStory = false,
         StoryMode = "next", -- "next" | "repeat"
         AutoStory3Star = false,
@@ -982,8 +999,10 @@ function Helpers.ClaimDailyNow()
 end
 
 function Helpers.GetLivePlayerData()
-    if GameData.Client.UI and type(GameData.Client.UI.data) == "function" then
-        local okData, liveData = pcall(GameData.Client.UI.data)
+    local uiMod = GameData.Client.UI
+    local dataFn = uiMod and (uiMod.Data or uiMod.data)
+    if type(dataFn) == "function" then
+        local okData, liveData = pcall(dataFn)
         if okData and type(liveData) == "table" then
             for k, v in pairs(liveData) do
                 Stats.PlayerData[k] = v
@@ -1982,6 +2001,209 @@ end
 -- ============================================================================
 -- 8. AUTOMATED LOOPS (SEPARATE task.spawn WORKERS)
 -- ============================================================================
+-- ============================================================================
+-- 6C. REAL-TIME SMART GEM FARM ORCHESTRATOR (ACCOUNT-ADAPTIVE)
+-- ============================================================================
+function Helpers.GetSmartGemWBOptions()
+    return {
+        { value = 1, label = "1 Bag (500K Dmg)" },
+        { value = 2, label = "2 Bags (5M Dmg)" },
+        { value = 3, label = "3 Bags (25M Dmg)" },
+        { value = 5, label = "All Bags (250M+)" },
+    }
+end
+
+function Helpers.IsDungeonUnlocked()
+    local dUI = GameData.Client.DungeonUI
+    if dUI and type(dUI.Allowed) == "function" then
+        local ok, allowed = pcall(dUI.Allowed)
+        return ok and allowed == true
+    end
+    return false
+end
+
+function Helpers.ResetSmartGemSession()
+    local pData = Helpers.GetLivePlayerData()
+    Stats.GemFarm.StartGems = tonumber(pData.gems) or 0
+    Stats.GemFarm.SessionGained = 0
+    Stats.GemFarm.StartTime = os.clock()
+    Stats.GemFarm.ActiveMode = "SCANNING"
+    Stats.GemFarm.Reason = "Evaluating account state"
+    Stats.GemFarm.NextDungeonTry = 0
+    Stats.GemFarm.NextRushTry = 0
+    Stats.GemFarm.NextStoryTry = 0
+    Stats.GemFarm.NextClaimTry = 0
+    Stats.GemFarm.LastPower = tonumber(LocalPlayer:GetAttribute("Power")) or 0
+end
+
+function Helpers.UpdateGemTelemetry(pData)
+    local curGems = tonumber(pData and pData.gems) or 0
+    if Stats.GemFarm.StartGems == nil then
+        Stats.GemFarm.StartGems = curGems
+        Stats.GemFarm.StartTime = os.clock()
+    end
+    if curGems > Stats.GemFarm.StartGems then
+        Stats.GemFarm.SessionGained = curGems - Stats.GemFarm.StartGems
+    elseif curGems < Stats.GemFarm.StartGems then
+        -- Player spent gems (e.g. rolling); rebase baseline without losing tracked gain
+        Stats.GemFarm.StartGems = curGems - Stats.GemFarm.SessionGained
+    end
+    local elapsed = math.max(1, os.clock() - (Stats.GemFarm.StartTime or os.clock()))
+    return math.floor((Stats.GemFarm.SessionGained / elapsed) * 3600)
+end
+
+function Helpers.SetSmartGemMode(mode, reason)
+    local changed = (Stats.GemFarm.ActiveMode ~= mode)
+    Stats.GemFarm.ActiveMode = mode
+    Stats.GemFarm.Reason = reason or ""
+    if changed then
+        logAction("GEMFARM", string.format("Mode -> %s (%s)", tostring(mode), tostring(reason or "")))
+        notifyStateChanged()
+    end
+end
+
+function Helpers.StepSmartGemFarm(pData)
+    local nowClock = os.clock()
+    local power = tonumber(LocalPlayer:GetAttribute("Power")) or 0
+    Helpers.UpdateGemTelemetry(pData)
+
+    -- Auto-reset skipped Story stages if account Power grew significantly (+5,000+)
+    if Stats.GemFarm.LastPower > 0 and (power - Stats.GemFarm.LastPower) >= 5000 then
+        Stats.GemFarm.LastPower = power
+        if Helpers.CountKeys(Stats.StoryFarm.Skipped) > 0 then
+            Helpers.ResetStory3StarSkipped(true)
+            logAction("GEMFARM", "Power grew to " .. Helpers.FormatNumber(power) .. " -> re-checking Story 3★")
+        end
+    elseif Stats.GemFarm.LastPower == 0 and power > 0 then
+        Stats.GemFarm.LastPower = power
+    end
+
+    -- 0. Background passive gem boosters: AutoBattle, MaxSpeed, Periodic Claims, DungeonPick
+    if pData.auto ~= true then
+        Net.Fire("Setting", "auto", true)
+        pData.auto = true
+    end
+    if pData.hold == true then
+        Net.Fire("Setting", "hold", false)
+        pData.hold = false
+    end
+    local targetSpd = Helpers.GetSafeMaxSpeed()
+    if (tonumber(pData.speed) ~= targetSpd or tonumber(Stats.BattleState.speed) ~= targetSpd) and (nowClock >= Stats.GemFarm.NextSpeedTry) then
+        Stats.GemFarm.NextSpeedTry = nowClock + 3
+        Net.Fire("Setting", "speed", targetSpd)
+        pData.speed = targetSpd
+    end
+
+    if nowClock >= Stats.GemFarm.NextClaimTry then
+        Stats.GemFarm.NextClaimTry = nowClock + 20
+        task.spawn(function()
+            if not Core.IsAlive() or not Config.State.AutoSmartGemFarm then return end
+            Helpers.ClaimAllNow()
+            task.wait(0.25)
+            Helpers.ClaimDailyNow()
+            task.wait(0.25)
+            Helpers.ClaimIndexRewardsNow()
+            task.wait(0.25)
+            Helpers.ClaimAchievementsNow()
+            task.wait(0.25)
+            Helpers.ClaimOtherNow()
+        end)
+    end
+
+    -- If currently inside Dungeon, auto-pick Draft / Boon
+    if GameData.Client.DungeonUI and type(GameData.Client.DungeonUI.InFight) == "function" then
+        local okInD, inD = pcall(GameData.Client.DungeonUI.InFight)
+        if okInD and inD then
+            Helpers.SetSmartGemMode("DUNGEON", "In Dungeon fight (Auto-Pick active)")
+            Net.Invoke("Dungeon", 2.5, "pick", 1)
+            return
+        end
+    end
+
+    -- 1. Priority 1: World Boss (5,000 gems/bag) when UP & below target bags
+    local wbUp, wbDead = Helpers.RefreshWorldBossState(false)
+    local targetBags = tonumber(Config.State.SmartGemWBTargetBags) or 2
+    local curBags = tonumber(Stats.LiveMap.WorldBossBags) or 0
+    if wbUp and not wbDead and curBags < targetBags then
+        if Stats.BattleState.inWorldBoss then
+            Helpers.SetSmartGemMode("WORLD_BOSS", string.format("Fighting (%d/%d Bags)", curBags, targetBags))
+            return
+        elseif not Helpers.IsInSpecialMode() then
+            local okWb, resWb = Net.Invoke("WorldBoss", 3.5, "fight")
+            if okWb and type(resWb) == "table" and resWb.ok then
+                Stats.BattleState.inWorldBoss = true
+                Stats.Counters.Fights += 1
+                Helpers.SetSmartGemMode("WORLD_BOSS", string.format("Joined WB (%d/%d Bags)", curBags, targetBags))
+                return
+            end
+        end
+    end
+
+    -- 2. Priority 2: The Dungeon (Draft Mode: 5k / 15k / 50k gem chests) if unlocked
+    if Helpers.IsDungeonUnlocked() and not Helpers.IsInSpecialMode() and nowClock >= Stats.GemFarm.NextDungeonTry then
+        local act = math.clamp(tonumber(Config.State.DungeonAct) or 1, 1, Stats.LiveMap.DungeonActs or 4)
+        local okDng, resDng = Net.Invoke("Dungeon", 3.5, "solo", act)
+        if okDng and type(resDng) == "table" and resDng.ok then
+            Stats.Counters.Fights += 1
+            Helpers.SetSmartGemMode("DUNGEON", "Solo Act " .. tostring(act) .. " (5k-50k chests)")
+            return
+        else
+            Stats.GemFarm.NextDungeonTry = nowClock + 30
+        end
+    end
+
+    -- 3. Priority 3: Story 3★ / Hard-Nightmare First-Clear Push (2x-4x gems)
+    Helpers.ProcessStory3StarResult()
+    if Helpers.IsInStory() then
+        Helpers.SetSmartGemMode("STORY_3STAR", "Clearing unlocked <3★ stages")
+        return
+    end
+    if not Helpers.IsInSpecialMode() and not Stats.StoryFarm.DoneNotified and nowClock >= Stats.GemFarm.NextStoryTry then
+        Stats.GemFarm.NextStoryTry = nowClock + 3
+        if pData.storyAuto ~= false then
+            Net.Fire("Setting", "storyAuto", false)
+            pData.storyAuto = false
+        end
+        if Helpers.TryStartStory3Star(pData) then
+            Helpers.SetSmartGemMode("STORY_3STAR", "Pushing Hard/Nightmare & <3★")
+            return
+        end
+    end
+
+    -- 4. Priority 4: Boss Rush (7,650 gems/run) only when Power >= MinRushPower & off cooldown
+    local minRushPwr = tonumber(Config.State.SmartGemMinRushPower) or 120000
+    if power >= minRushPwr and not Helpers.IsInSpecialMode() and nowClock >= Stats.GemFarm.NextRushTry then
+        local brMod = GameData.Shared.BossRush
+        local rushCd = (brMod and tonumber(brMod.Cooldown)) or 3600
+        local lastClear = tonumber(pData.rushClearAt) or 0
+        local srvNow = tonumber(pData.now) or os.time()
+        if lastClear == 0 or (srvNow - lastClear) >= rushCd then
+            Stats.GemFarm.NextRushTry = nowClock + 15
+            local rushId = (brMod and type(brMod.Rushes) == "table" and brMod.Rushes[1] and brMod.Rushes[1].id) or "bijuu"
+            Net.Fire("Setting", "opt", { "rushAuto", true })
+            local okRush, resRush = Net.Invoke("Rush", 3.5, "start", tostring(rushId))
+            if okRush and type(resRush) == "table" and resRush.ok then
+                Stats.Counters.Fights += 1
+                Helpers.SetSmartGemMode("BOSS_RUSH", "Power " .. Helpers.FormatNumber(power) .. " (7.6k gems)")
+                return
+            end
+        end
+    end
+
+    -- 5. Priority 5: Infinite Waves (WaveGems continuous farm + Auto Revive/Again)
+    if not Helpers.IsInSpecialMode() then
+        if pData.storyAuto ~= false then
+            Net.Fire("Setting", "storyAuto", false)
+            pData.storyAuto = false
+        end
+        Helpers.SetSmartGemMode("INFINITE", string.format("Wave %d / Best %d (Auto WaveGems)", tonumber(Stats.BattleState.wave) or 0, tonumber(pData.best) or 0))
+        if Stats.BattleState.state ~= "fight" and nowClock >= Stats.GemFarm.NextReviveTry then
+            Stats.GemFarm.NextReviveTry = nowClock + 6
+            Net.Invoke("Revive", 3.0, "again")
+        end
+    end
+end
+
 local Loops = {}
 
 function Loops.StartAll()
@@ -2018,16 +2240,13 @@ function Loops.StartAll()
         local lastRushTry = 0
         local lastSpeedSent = 0
         while Core.IsAlive() do
-            if GameData.Client.UI and type(GameData.Client.UI.data) == "function" then
-                local okD, liveD = pcall(GameData.Client.UI.data)
-                if okD and type(liveD) == "table" then
-                    for k, v in pairs(liveD) do
-                        Stats.PlayerData[k] = v
-                    end
-                end
-            end
+            local pData = Helpers.GetLivePlayerData()
 
-            local pData = Stats.PlayerData
+            if Config.State.AutoSmartGemFarm then
+                Helpers.StepSmartGemFarm(pData)
+                task.wait(2.5)
+                continue
+            end
 
             if Config.State.AutoBattle then
                 if pData.auto ~= true then
@@ -3304,7 +3523,7 @@ function UI.Build()
     addSectionHeader(pHome, "LIVE REAL-TIME STATUS (AUTO-SYNCED)")
 
     local statusCard = Instance.new("Frame")
-    statusCard.Size = UDim2.new(1, -8, 0, 96)
+    statusCard.Size = UDim2.new(1, -8, 0, 114)
     statusCard.BackgroundColor3 = UI.Theme.Card
     statusCard.Parent = pHome
     makeCorner(statusCard, 8)
@@ -3321,6 +3540,20 @@ function UI.Build()
     statusLbl.TextYAlignment = Enum.TextYAlignment.Top
     statusLbl.TextWrapped = true
     statusLbl.Parent = statusCard
+
+    addSectionHeader(pHome, "SMART GEM FARM (REAL-TIME AUTO)")
+    addToggle(pHome, "💎 Smart Gem Farm (Real-Time)", "วิเคราะห์รหัสอัตโนมัติ: WB -> Dungeon -> Story 3★/Hard -> BossRush -> Infinite + Claim", "AutoSmartGemFarm", function(on)
+        if on then
+            Helpers.ResetSmartGemSession()
+            logAction("GEMFARM", "Smart Gem Farm ENABLED (Power " .. Helpers.FormatNumber(LocalPlayer:GetAttribute("Power") or 0) .. ")")
+        else
+            Stats.GemFarm.ActiveMode = "IDLE"
+            Stats.GemFarm.Reason = "Stopped"
+            logAction("GEMFARM", "Smart Gem Farm DISABLED")
+        end
+        notifyStateChanged()
+    end)
+    addDropdown(pHome, "Smart Gem WB Target", "SmartGemWBTargetBags", Helpers.GetSmartGemWBOptions)
 
     addSectionHeader(pHome, "QUICK ACTIONS")
     addActionButton(pHome, "🎁 Claim All Rewards (Now)", UI.Theme.Success, function()
@@ -3377,13 +3610,19 @@ function UI.Build()
             and string.format("%s (%s / %dB)", wbStatus, Helpers.FormatNumber(Stats.LiveMap.WorldBossMine), Stats.LiveMap.WorldBossBags or 0)
             or wbStatus
 
+        local gemHr = Config.State.AutoSmartGemFarm and Helpers.UpdateGemTelemetry(Stats.PlayerData) or 0
+        local smartTxt = Config.State.AutoSmartGemFarm
+            and string.format("%s (+%s | %s/h)", tostring(Stats.GemFarm.ActiveMode), Helpers.FormatNumber(Stats.GemFarm.SessionGained or 0), Helpers.FormatNumber(gemHr))
+            or "OFF"
+
         statusLbl.Text = string.format(
-            "Lv: %s | Power: %s | Gems: %s | Ore: %s\nWave: %d (%s) | Speed: %sx | Foes: %d\nBanner: %s -> %s (%s)\nWorldBoss: %s | Config: %s | Claims: %d",
+            "Lv: %s | Power: %s | Gems: %s | Ore: %s\nWave: %d (%s) | Speed: %sx | Foes: %d\nBanner: %s -> %s (%s)\nWorldBoss: %s | Config: %s | Claims: %d\nSmartGem: %s",
             tostring(lv), pwr, gems, ore,
             Stats.BattleState.wave or 0, tostring(Stats.BattleState.state),
             tostring(Stats.BattleState.speed or 1), Stats.BattleState.foes or 0,
             mythic, nextM, endsIn,
-            wbTxt, Config.StorageMode, Stats.Counters.Claims
+            wbTxt, Config.StorageMode, Stats.Counters.Claims,
+            smartTxt
         )
     end
 

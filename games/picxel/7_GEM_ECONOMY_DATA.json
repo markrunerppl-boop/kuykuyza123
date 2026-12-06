@@ -1,0 +1,49 @@
+{
+  "generatedAt": "2026-12-06",
+  "placeId": 127888232241302,
+  "gameName": "[UPD3] Anime Pixel Legends",
+  "verifiedVia": "roblox-mcp",
+  "dungeon": {
+    "allowedLive": false,
+    "status": "COMING SOON (checked dynamically via Client.DungeonUI.Allowed())",
+    "chestChance": 0.35,
+    "floors": 20,
+    "acts": 4,
+    "chests": [
+      { "id": "bronze", "name": "BRONZE CHEST", "gems": 5000 },
+      { "id": "silver", "name": "SILVER CHEST", "gems": 15000 },
+      { "id": "gold", "name": "GOLD CHEST", "gems": 50000 }
+    ]
+  },
+  "worldBoss": {
+    "name": "ABYSSAL DEVIL",
+    "everySeconds": 21600,
+    "staySeconds": 3600,
+    "bagLoot": { "gems": 5000, "ore": 500, "crest": 20 },
+    "bagDamageThresholds": [500000, 5000000, 25000000, 100000000, 250000000]
+  },
+  "story": {
+    "countWorld1": 45,
+    "countTotal": 65,
+    "replayFlatGems": { "normal": 200, "hard": 300, "nightmare": 400, "abyss": 500 },
+    "diffGemMultipliers": { "normal": 1, "hard": 2, "nightmare": 3, "abyss": 4 }
+  },
+  "bossRush": {
+    "id": "bijuu",
+    "name": "TAILED BEAST RUSH",
+    "cooldownSeconds": 3600,
+    "levels": [72, 74, 76, 78, 80, 82, 84, 86, 88, 92],
+    "recMult": 1.35,
+    "bossGems": [200, 250, 300, 350, 400, 500, 600, 700, 850, 1000],
+    "clearBonusGems": 2500,
+    "totalGemsPerClear": 7650
+  },
+  "infiniteWaveGemsSample": {
+    "wave1": 7,
+    "wave5": 28,
+    "wave10": 44,
+    "wave20": 74,
+    "wave50": 170,
+    "wave100": 326
+  }
+}
