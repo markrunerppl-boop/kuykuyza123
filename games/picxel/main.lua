@@ -977,7 +977,9 @@ function Loops.StartAll()
         local lastRollErrLog = 0
         while Core.IsAlive() do
             if Config.State.AutoRoll then
-                local count = (tonumber(Config.State.RollCount) == 1) and 1 or 10
+                local bigPulls = (GameData.Shared.Defs and tonumber(GameData.Shared.Defs.BigPulls)) or 50
+                local rawCount = tonumber(Config.State.RollCount) or 10
+                local count = (rawCount == 1 and 1) or (rawCount == bigPulls and bigPulls) or 10
                 local waitGap = 1.2
                 if GameData.Shared.Defs and type(GameData.Shared.Defs.SummonWait) == "function" then
                     local okW, w = pcall(GameData.Shared.Defs.SummonWait, count)
@@ -1668,7 +1670,10 @@ function UI.Build()
     local pSummon = UI.Pages.Summon
     addSectionHeader(pSummon, "AUTO SUMMON (BANNER SYNCED)")
     addToggle(pSummon, "Auto Roll / Summon", "สุ่มตามคูลดาวน์จริงจาก Shared.Defs.SummonWait", "AutoRoll")
-    addCycleSelector(pSummon, "Roll Quantity", "RollCount", { 1, 10 })
+    addCycleSelector(pSummon, "Roll Quantity", "RollCount", function()
+        local bigPulls = (GameData.Shared.Defs and tonumber(GameData.Shared.Defs.BigPulls)) or 50
+        return { 1, 10, bigPulls }
+    end)
 
     addSectionHeader(pSummon, "PROMO CODE REDEEMER")
     local codeBox = Instance.new("TextBox")

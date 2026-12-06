@@ -1,0 +1,34 @@
+{
+  "meta": {
+    "game": "[UPD3] Anime Pixel Legends (Picxel)",
+    "placeId": 127888232241302,
+    "gameId": 10774764208,
+    "sources": [
+      "ReplicatedStorage.Shared.Defs",
+      "ReplicatedStorage.Client.UI",
+      "ReplicatedStorage.Client.BannerUI"
+    ]
+  },
+  "rollSystem": {
+    "remote": "ReplicatedStorage.Remotes.Roll",
+    "method": "InvokeServer",
+    "signature": "InvokeServer(count, bannerId, paidOrFree, featuredKey, tierId)",
+    "supportedQuantities": [1, 10, 50],
+    "constants": {
+      "RollCost": 100,
+      "Roll10Cost": 1000,
+      "BigPulls": 50,
+      "PaidCost": 800,
+      "SummonGap": 1,
+      "SummonGapBig": 2,
+      "FreeEvery": 86400
+    },
+    "cooldownFormula": "Defs.SummonWait(count) -> count == 50 and SummonGapBig (2) or SummonGap (1)",
+    "costFormula": "Defs.SummonCost(playerData, count, isPaid, tier)",
+    "buttonsInGameUI": ["Pull1", "Pull10", "Pull50", "PaidRoll"],
+    "liveSnapshot": {
+      "CurrentTierId": "normal",
+      "CurrentFeatured": "ashknight"
+    }
+  }
+}
