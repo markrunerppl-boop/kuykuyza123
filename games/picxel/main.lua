@@ -175,6 +175,8 @@ local Config = {
         AutoStory = false,
         StoryMode = "next", -- "next" | "repeat"
         AutoRaid = false,
+        RaidDiff = 1,
+        RaidBosses = {},
         AutoBossRush = false,
         AutoWorldBoss = false,
         AutoSecretFight = false,
@@ -210,7 +212,15 @@ local Config = {
 local function shallowCopy(tbl)
     local out = {}
     for k, v in pairs(tbl) do
-        out[k] = v
+        if type(v) == "table" then
+            local sub = {}
+            for sk, sv in pairs(v) do
+                sub[sk] = sv
+            end
+            out[k] = sub
+        else
+            out[k] = v
+        end
     end
     return out
 end
@@ -394,6 +404,7 @@ function GameData.Refresh()
     GameData.Shared.Pets = safeRequire(sharedFolder, "Pets")
     GameData.Shared.World = safeRequire(sharedFolder, "World")
     GameData.Shared.ElemRush = safeRequire(sharedFolder, "ElemRush")
+    GameData.Shared.Raid = safeRequire(sharedFolder, "Raid")
     GameData.Shared.Tavern = safeRequire(sharedFolder, "Tavern")
     GameData.Shared.Ramen = safeRequire(sharedFolder, "Ramen")
 
@@ -402,6 +413,7 @@ function GameData.Refresh()
     GameData.Client.BannerUI = safeRequire(clientFolder, "BannerUI")
     GameData.Client.BossRushUI = safeRequire(clientFolder, "BossRushUI")
     GameData.Client.DungeonUI = safeRequire(clientFolder, "DungeonUI")
+    GameData.Client.RaidUI = safeRequire(clientFolder, "RaidUI")
 
     -- Sync live PlayerData from Client.UI.data() immediately (handles mid-game injection)
     if GameData.Client.UI and type(GameData.Client.UI.data) == "function" then
@@ -508,8 +520,24 @@ function Helpers.IsInStory()
     return false
 end
 
+function Helpers.IsInRaid()
+    local pGui = LocalPlayer:FindFirstChild("PlayerGui")
+    local rb = pGui and pGui:FindFirstChild("RollBrawl")
+    if rb then
+        local leaveRaid = rb:FindFirstChild("LeaveRaid", true)
+        if leaveRaid and leaveRaid:IsA("GuiObject") and leaveRaid.Visible then
+            return true
+        end
+        local raidParty = rb:FindFirstChild("RaidParty", true)
+        if raidParty and raidParty:IsA("GuiObject") and raidParty.Visible then
+            return true
+        end
+    end
+    return false
+end
+
 function Helpers.IsInSpecialMode()
-    if Helpers.IsInStory() then
+    if Helpers.IsInStory() or Helpers.IsInRaid() then
         return true
     end
     if GameData.Client.BossRushUI and type(GameData.Client.BossRushUI.InRush) == "function" then
@@ -593,6 +621,78 @@ function Helpers.GetElemBossList()
         return GameData.Shared.ElemRush.List
     end
     return { "er_puck", "er_ifrit", "er_adam", "er_guanyin", "er_statue" }
+end
+
+function Helpers.GetRaidDiffOptions()
+    local opts = {}
+    local raidMod = GameData.Shared.Raid
+    if raidMod and type(raidMod.Diffs) == "table" and #raidMod.Diffs > 0 then
+        for i, d in ipairs(raidMod.Diffs) do
+            local name = (type(d) == "table" and d.name) and tostring(d.name) or ("DIFF " .. tostring(i))
+            local lv = (type(d) == "table" and d.level) and (" (Lv." .. tostring(d.level) .. ")") or ""
+            table.insert(opts, { value = i, label = tostring(i) .. ". " .. name .. lv })
+        end
+        return opts
+    end
+    return {
+        { value = 1, label = "1. NORMAL (Lv.60)" },
+        { value = 2, label = "2. NIGHTMARE (Lv.93)" },
+        { value = 3, label = "3. ABYSS (Lv.107)" },
+    }
+end
+
+function Helpers.GetRaidBossOptions()
+    local opts = {}
+    local raidMod = GameData.Shared.Raid
+    if raidMod then
+        if type(raidMod.Refresh) == "function" then
+            pcall(raidMod.Refresh)
+        end
+        local list = type(raidMod.List) == "table" and raidMod.List or nil
+        local bosses = type(raidMod.Bosses) == "table" and raidMod.Bosses or nil
+        if list and #list > 0 then
+            for _, key in ipairs(list) do
+                local info = bosses and bosses[key]
+                local bName = (type(info) == "table" and info.name) and tostring(info.name) or tostring(key)
+                table.insert(opts, { value = tostring(key), label = bName .. " [" .. tostring(key) .. "]" })
+            end
+            return opts
+        end
+    end
+    return {
+        { value = "raid_gun", label = "Gun Devil [raid_gun]" },
+        { value = "rb_void", label = "Void [rb_void]" },
+        { value = "rb_skull", label = "Skeleton Knight [rb_skull]" },
+        { value = "rb_golem", label = "Siege Golem [rb_golem]" },
+    }
+end
+
+function Helpers.GetNextRaidBoss(cursor)
+    local allOpts = Helpers.GetRaidBossOptions()
+    local validMap = {}
+    for _, opt in ipairs(allOpts) do
+        validMap[opt.value] = true
+    end
+
+    local pool = {}
+    local selected = Config.State.RaidBosses
+    if type(selected) == "table" then
+        for _, key in ipairs(selected) do
+            local sKey = tostring(key)
+            if validMap[sKey] then
+                table.insert(pool, sKey)
+            end
+        end
+    end
+
+    if #pool == 0 then
+        local raidMod = GameData.Shared.Raid
+        local fallback = (raidMod and type(raidMod.BossKey) == "string" and validMap[raidMod.BossKey]) and raidMod.BossKey or (allOpts[1] and allOpts[1].value or "raid_gun")
+        return fallback, 1
+    end
+
+    local idx = ((tonumber(cursor) or 0) % #pool) + 1
+    return pool[idx], idx
 end
 
 -- ============================================================================
@@ -723,9 +823,11 @@ function Loops.StartAll()
         end
     end)
 
-    -- Loop 2: Combat Settings Sync + Story & BossRush Auto-Starter
+    -- Loop 2: Combat Settings Sync + Story, Raid & BossRush Auto-Starter
     task.spawn(function()
         local lastStoryTry = 0
+        local lastRaidTry = 0
+        local raidBossCursor = 0
         local lastRushTry = 0
         local lastSpeedSent = 0
         while Core.IsAlive() do
@@ -793,6 +895,26 @@ function Loops.StartAll()
                 if pData.raidAuto ~= true then
                     Net.Fire("Setting", "raidAuto", true)
                     pData.raidAuto = true
+                end
+                if not Helpers.IsInSpecialMode() and (os.clock() - lastRaidTry >= 8) then
+                    lastRaidTry = os.clock()
+                    local raidMod = GameData.Shared.Raid
+                    local maxDiff = (raidMod and type(raidMod.Diffs) == "table" and #raidMod.Diffs > 0) and #raidMod.Diffs or 3
+                    local diffIdx = math.clamp(math.floor(tonumber(Config.State.RaidDiff) or 1), 1, maxDiff)
+                    local bossKey, nextCursor = Helpers.GetNextRaidBoss(raidBossCursor)
+                    raidBossCursor = nextCursor
+                    local okCreate, resCreate = Net.Invoke("Raid", 3.5, "create", diffIdx, bossKey)
+                    if okCreate and type(resCreate) == "table" and resCreate.ok then
+                        task.wait(0.2)
+                        local okStart, resStart = Net.Invoke("Raid", 3.5, "start")
+                        if okStart and type(resStart) == "table" and resStart.ok then
+                            Stats.Counters.Fights += 1
+                            local diffName = (raidMod and type(raidMod.Diffs) == "table" and raidMod.Diffs[diffIdx] and raidMod.Diffs[diffIdx].name) or ("Diff " .. tostring(diffIdx))
+                            local bossName = (raidMod and type(raidMod.Bosses) == "table" and raidMod.Bosses[bossKey] and raidMod.Bosses[bossKey].name) or bossKey
+                            logAction("RAID", "Started " .. tostring(bossName) .. " [" .. tostring(diffName) .. "]")
+                            notifyStateChanged()
+                        end
+                    end
                 end
             end
 
@@ -1287,6 +1409,370 @@ local function addCycleSelector(parent, title, configKey, options, onChanged)
     return row
 end
 
+local function normalizeOptions(optionsProvider)
+    local raw = (type(optionsProvider) == "function") and optionsProvider() or optionsProvider
+    local list = {}
+    if type(raw) ~= "table" then return list end
+    for _, item in ipairs(raw) do
+        if type(item) == "table" and item.value ~= nil then
+            table.insert(list, { value = item.value, label = tostring(item.label or item.value) })
+        else
+            table.insert(list, { value = item, label = tostring(item) })
+        end
+    end
+    return list
+end
+
+local function addDropdown(parent, title, configKey, optionsProvider, onChanged)
+    local expanded = false
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, -8, 0, 38)
+    row.BackgroundColor3 = UI.Theme.Card
+    row.ClipsDescendants = true
+    row.Parent = parent
+    makeCorner(row, 8)
+    makeStroke(row, UI.Theme.Stroke, 1)
+
+    local titleLbl = Instance.new("TextLabel")
+    titleLbl.Size = UDim2.new(0.46, -12, 0, 38)
+    titleLbl.Position = UDim2.new(0, 12, 0, 0)
+    titleLbl.BackgroundTransparency = 1
+    titleLbl.Font = Enum.Font.GothamSemibold
+    titleLbl.Text = title
+    titleLbl.TextColor3 = UI.Theme.Text
+    titleLbl.TextSize = 12
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.Parent = row
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0.52, -12, 0, 26)
+    btn.Position = UDim2.new(0.48, 0, 0, 6)
+    btn.BackgroundColor3 = UI.Theme.AccentDark
+    btn.Font = Enum.Font.GothamBold
+    btn.TextColor3 = UI.Theme.Text
+    btn.TextSize = 11
+    btn.TextTruncate = Enum.TextTruncate.AtEnd
+    btn.Parent = row
+    makeCorner(btn, 6)
+
+    local listHolder = Instance.new("ScrollingFrame")
+    listHolder.Size = UDim2.new(1, -16, 0, 0)
+    listHolder.Position = UDim2.new(0, 8, 0, 40)
+    listHolder.BackgroundColor3 = UI.Theme.Sidebar
+    listHolder.BorderSizePixel = 0
+    listHolder.ScrollBarThickness = 3
+    listHolder.ScrollBarImageColor3 = UI.Theme.Accent
+    listHolder.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    listHolder.CanvasSize = UDim2.new(0, 0, 0, 0)
+    listHolder.Visible = false
+    listHolder.Parent = row
+    makeCorner(listHolder, 6)
+
+    local listPad = Instance.new("UIPadding")
+    listPad.PaddingTop = UDim.new(0, 4)
+    listPad.PaddingBottom = UDim.new(0, 4)
+    listPad.PaddingLeft = UDim.new(0, 4)
+    listPad.PaddingRight = UDim.new(0, 4)
+    listPad.Parent = listHolder
+
+    local listLayout = Instance.new("UIListLayout")
+    listLayout.Padding = UDim.new(0, 4)
+    listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    listLayout.Parent = listHolder
+
+    local function syncText()
+        local cur = Config.State[configKey]
+        local opts = normalizeOptions(optionsProvider)
+        local display = tostring(cur)
+        for _, opt in ipairs(opts) do
+            if opt.value == cur then
+                display = opt.label
+                break
+            end
+        end
+        btn.Text = display .. (expanded and " ▴" or " ▾")
+    end
+
+    local function rebuildItems()
+        for _, ch in ipairs(listHolder:GetChildren()) do
+            if ch:IsA("TextButton") then
+                ch:Destroy()
+            end
+        end
+        local opts = normalizeOptions(optionsProvider)
+        local cur = Config.State[configKey]
+        for _, opt in ipairs(opts) do
+            local isSel = (opt.value == cur)
+            local itemBtn = Instance.new("TextButton")
+            itemBtn.Size = UDim2.new(1, -4, 0, 26)
+            itemBtn.BackgroundColor3 = isSel and UI.Theme.AccentDark or UI.Theme.Card
+            itemBtn.Font = isSel and Enum.Font.GothamBold or Enum.Font.Gotham
+            itemBtn.Text = (isSel and "● " or "○ ") .. opt.label
+            itemBtn.TextColor3 = isSel and Color3.fromRGB(255, 255, 255) or UI.Theme.Text
+            itemBtn.TextSize = 11
+            itemBtn.TextXAlignment = Enum.TextXAlignment.Left
+            itemBtn.Parent = listHolder
+            makeCorner(itemBtn, 5)
+
+            local pad = Instance.new("UIPadding")
+            pad.PaddingLeft = UDim.new(0, 8)
+            pad.Parent = itemBtn
+
+            itemBtn.MouseButton1Click:Connect(function()
+                Config.Set(configKey, opt.value)
+                expanded = false
+                listHolder.Visible = false
+                row.Size = UDim2.new(1, -8, 0, 38)
+                syncText()
+                logAction("CONFIG", title .. " -> " .. opt.label)
+                if type(onChanged) == "function" then
+                    pcall(onChanged, opt.value)
+                end
+            end)
+        end
+        local h = math.min(130, math.max(34, (#opts * 30) + 8))
+        listHolder.Size = UDim2.new(1, -16, 0, h)
+        row.Size = UDim2.new(1, -8, 0, 44 + h)
+    end
+
+    btn.MouseButton1Click:Connect(function()
+        expanded = not expanded
+        if expanded then
+            listHolder.Visible = true
+            rebuildItems()
+        else
+            listHolder.Visible = false
+            row.Size = UDim2.new(1, -8, 0, 38)
+        end
+        syncText()
+    end)
+
+    syncText()
+    table.insert(UI.RefreshCallbacks, function()
+        syncText()
+        if expanded then
+            rebuildItems()
+        end
+    end)
+
+    return row
+end
+
+local function addMultiDropdown(parent, title, configKey, optionsProvider, onChanged)
+    local expanded = false
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, -8, 0, 38)
+    row.BackgroundColor3 = UI.Theme.Card
+    row.ClipsDescendants = true
+    row.Parent = parent
+    makeCorner(row, 8)
+    makeStroke(row, UI.Theme.Stroke, 1)
+
+    local titleLbl = Instance.new("TextLabel")
+    titleLbl.Size = UDim2.new(0.46, -12, 0, 38)
+    titleLbl.Position = UDim2.new(0, 12, 0, 0)
+    titleLbl.BackgroundTransparency = 1
+    titleLbl.Font = Enum.Font.GothamSemibold
+    titleLbl.Text = title
+    titleLbl.TextColor3 = UI.Theme.Text
+    titleLbl.TextSize = 12
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.Parent = row
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0.52, -12, 0, 26)
+    btn.Position = UDim2.new(0.48, 0, 0, 6)
+    btn.BackgroundColor3 = UI.Theme.AccentDark
+    btn.Font = Enum.Font.GothamBold
+    btn.TextColor3 = UI.Theme.Text
+    btn.TextSize = 11
+    btn.TextTruncate = Enum.TextTruncate.AtEnd
+    btn.Parent = row
+    makeCorner(btn, 6)
+
+    local listHolder = Instance.new("ScrollingFrame")
+    listHolder.Size = UDim2.new(1, -16, 0, 0)
+    listHolder.Position = UDim2.new(0, 8, 0, 40)
+    listHolder.BackgroundColor3 = UI.Theme.Sidebar
+    listHolder.BorderSizePixel = 0
+    listHolder.ScrollBarThickness = 3
+    listHolder.ScrollBarImageColor3 = UI.Theme.Accent
+    listHolder.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    listHolder.CanvasSize = UDim2.new(0, 0, 0, 0)
+    listHolder.Visible = false
+    listHolder.Parent = row
+    makeCorner(listHolder, 6)
+
+    local listPad = Instance.new("UIPadding")
+    listPad.PaddingTop = UDim.new(0, 4)
+    listPad.PaddingBottom = UDim.new(0, 4)
+    listPad.PaddingLeft = UDim.new(0, 4)
+    listPad.PaddingRight = UDim.new(0, 4)
+    listPad.Parent = listHolder
+
+    local listLayout = Instance.new("UIListLayout")
+    listLayout.Padding = UDim.new(0, 4)
+    listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    listLayout.Parent = listHolder
+
+    local function getSelectedMap()
+        local map = {}
+        local arr = Config.State[configKey]
+        if type(arr) == "table" then
+            for _, v in ipairs(arr) do
+                map[v] = true
+            end
+        end
+        return map
+    end
+
+    local function syncText()
+        local opts = normalizeOptions(optionsProvider)
+        local selMap = getSelectedMap()
+        local count = 0
+        local firstLabel = nil
+        for _, opt in ipairs(opts) do
+            if selMap[opt.value] then
+                count += 1
+                if not firstLabel then
+                    firstLabel = opt.label
+                end
+            end
+        end
+        local summary
+        if count == 0 then
+            summary = "Default / Auto"
+        elseif count == 1 then
+            summary = firstLabel
+        else
+            summary = tostring(count) .. " Selected"
+        end
+        btn.Text = summary .. (expanded and " ▴" or " ▾")
+    end
+
+    local function rebuildItems()
+        for _, ch in ipairs(listHolder:GetChildren()) do
+            if ch:IsA("TextButton") or ch:IsA("Frame") then
+                ch:Destroy()
+            end
+        end
+
+        local opts = normalizeOptions(optionsProvider)
+        local selMap = getSelectedMap()
+
+        -- Quick action bar: Select All / Clear
+        local bar = Instance.new("Frame")
+        bar.Size = UDim2.new(1, -4, 0, 24)
+        bar.BackgroundTransparency = 1
+        bar.Parent = listHolder
+
+        local allBtn = Instance.new("TextButton")
+        allBtn.Size = UDim2.new(0.49, 0, 1, 0)
+        allBtn.BackgroundColor3 = UI.Theme.CardHover
+        allBtn.Font = Enum.Font.GothamBold
+        allBtn.Text = "Select All"
+        allBtn.TextColor3 = UI.Theme.Accent
+        allBtn.TextSize = 11
+        allBtn.Parent = bar
+        makeCorner(allBtn, 5)
+        allBtn.MouseButton1Click:Connect(function()
+            local nextArr = {}
+            for _, opt in ipairs(opts) do
+                table.insert(nextArr, opt.value)
+            end
+            Config.Set(configKey, nextArr)
+            syncText()
+            rebuildItems()
+            logAction("CONFIG", title .. " -> All (" .. tostring(#nextArr) .. ")")
+            if type(onChanged) == "function" then
+                pcall(onChanged, nextArr)
+            end
+        end)
+
+        local clearBtn = Instance.new("TextButton")
+        clearBtn.Size = UDim2.new(0.49, 0, 1, 0)
+        clearBtn.Position = UDim2.new(0.51, 0, 0, 0)
+        clearBtn.BackgroundColor3 = UI.Theme.CardHover
+        clearBtn.Font = Enum.Font.GothamBold
+        clearBtn.Text = "Clear"
+        clearBtn.TextColor3 = UI.Theme.SubText
+        clearBtn.TextSize = 11
+        clearBtn.Parent = bar
+        makeCorner(clearBtn, 5)
+        clearBtn.MouseButton1Click:Connect(function()
+            Config.Set(configKey, {})
+            syncText()
+            rebuildItems()
+            logAction("CONFIG", title .. " -> Cleared")
+            if type(onChanged) == "function" then
+                pcall(onChanged, {})
+            end
+        end)
+
+        for _, opt in ipairs(opts) do
+            local isSel = selMap[opt.value] == true
+            local itemBtn = Instance.new("TextButton")
+            itemBtn.Size = UDim2.new(1, -4, 0, 26)
+            itemBtn.BackgroundColor3 = isSel and UI.Theme.AccentDark or UI.Theme.Card
+            itemBtn.Font = isSel and Enum.Font.GothamBold or Enum.Font.Gotham
+            itemBtn.Text = (isSel and "[✓] " or "[  ] ") .. opt.label
+            itemBtn.TextColor3 = isSel and Color3.fromRGB(255, 255, 255) or UI.Theme.Text
+            itemBtn.TextSize = 11
+            itemBtn.TextXAlignment = Enum.TextXAlignment.Left
+            itemBtn.Parent = listHolder
+            makeCorner(itemBtn, 5)
+
+            local pad = Instance.new("UIPadding")
+            pad.PaddingLeft = UDim.new(0, 8)
+            pad.Parent = itemBtn
+
+            itemBtn.MouseButton1Click:Connect(function()
+                local nextMap = getSelectedMap()
+                nextMap[opt.value] = not nextMap[opt.value]
+                local nextArr = {}
+                for _, o in ipairs(opts) do
+                    if nextMap[o.value] then
+                        table.insert(nextArr, o.value)
+                    end
+                end
+                Config.Set(configKey, nextArr)
+                syncText()
+                rebuildItems()
+                logAction("CONFIG", title .. " -> " .. tostring(#nextArr) .. " selected")
+                if type(onChanged) == "function" then
+                    pcall(onChanged, nextArr)
+                end
+            end)
+        end
+
+        local h = math.min(160, math.max(58, ((#opts + 1) * 30) + 8))
+        listHolder.Size = UDim2.new(1, -16, 0, h)
+        row.Size = UDim2.new(1, -8, 0, 44 + h)
+    end
+
+    btn.MouseButton1Click:Connect(function()
+        expanded = not expanded
+        if expanded then
+            listHolder.Visible = true
+            rebuildItems()
+        else
+            listHolder.Visible = false
+            row.Size = UDim2.new(1, -8, 0, 38)
+        end
+        syncText()
+    end)
+
+    syncText()
+    table.insert(UI.RefreshCallbacks, function()
+        syncText()
+        if expanded then
+            rebuildItems()
+        end
+    end)
+
+    return row
+end
+
 local function addActionButton(parent, title, color, callback)
     local btn = Instance.new("TextButton")
     btn.Size = UDim2.new(1, -8, 0, 34)
@@ -1637,9 +2123,11 @@ function UI.Build()
             Net.Fire("Setting", "storyAuto", val == "repeat" and "repeat" or true)
         end
     end)
-    addToggle(pCombat, "Auto Raid", "เปิดระบบลง Raid อัตโนมัติ", "AutoRaid", function(on)
+    addToggle(pCombat, "Auto Raid", "เปิดระบบลง Raid อัตโนมัติ (ตามระดับและบอสที่เลือก)", "AutoRaid", function(on)
         Net.Fire("Setting", "raidAuto", on)
     end)
+    addDropdown(pCombat, "Raid Difficulty", "RaidDiff", Helpers.GetRaidDiffOptions)
+    addMultiDropdown(pCombat, "Raid Bosses", "RaidBosses", Helpers.GetRaidBossOptions)
     addToggle(pCombat, "Auto Boss Rush", "เปิดระบบ Boss Rush อัตโนมัติ", "AutoBossRush", function(on)
         Net.Fire("Setting", "opt", { "rushAuto", on })
     end)
