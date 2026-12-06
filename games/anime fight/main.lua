@@ -5254,28 +5254,88 @@ local function main()
 		end)
 	end
 
-	function Loops.AutoPvpTick()
-		Loops.BindPvpEvents()
-		if os.clock() - Loops.lastPvpAt < 1.2 then return end
-		local bk = tostring(LocalPlayer:GetAttribute("BattleKind") or "")
-		local pvpMatchAttr = LocalPlayer:GetAttribute("PvpMatch")
-		local inPvpMatchAttr = pvpMatchAttr ~= nil and pvpMatchAttr ~= false and pvpMatchAttr ~= ""
-		local isPvp = PlaceId == 128608990840351 or bk == "PvP" or bk == "Pvp" or LocalPlayer:GetAttribute("PvpSide") ~= nil or inPvpMatchAttr
-		local pg = LocalPlayer:FindFirstChild("PlayerGui")
+	function Loops.ClickPostMatchUi(pg)
+		if not pg then return false end
+		local clicked = false
+		local vim = nil
+		local function clickBtn(btn)
+			if not (btn and btn:IsA("GuiButton") and btn.Visible) then return end
+			clicked = true
+			if firesignal then
+				pcall(firesignal, btn.Activated)
+				pcall(firesignal, btn.MouseButton1Click)
+			end
+			if not vim then
+				pcall(function() vim = game:GetService("VirtualInputManager") end)
+			end
+			if vim then
+				local pos = btn.AbsolutePosition
+				local sz = btn.AbsoluteSize
+				if sz.X > 10 and sz.Y > 10 then
+					local cx = math.floor(pos.X + sz.X * 0.5)
+					local cy = math.floor(pos.Y + sz.Y * 0.5)
+					pcall(function()
+						vim:SendMouseButtonEvent(cx, cy, 0, true, game, 0)
+						task.wait(0.03)
+						vim:SendMouseButtonEvent(cx, cy, 0, false, game, 0)
+					end)
+				end
+			end
+		end
 
-		-- Auto-dismiss Rank Up / Promotion overlay ("Click anywhere to continue") so EndScreen can open
-		local pvpGui = pg and pg:FindFirstChild("Pvp")
+		-- 1. Results.Reveal (click-to-reveal reward summary screen)
+		local results = pg:FindFirstChild("Results")
+		local revealBtn = results and results:FindFirstChild("Reveal")
+		if revealBtn and revealBtn:IsA("GuiButton") and revealBtn.Visible then
+			clickBtn(revealBtn)
+		end
+
+		-- 2. Pvp Rank Up / RP Change / "Click anywhere to continue" overlays
+		local pvpGui = pg:FindFirstChild("Pvp")
 		if pvpGui then
 			for _, desc in ipairs(pvpGui:GetDescendants()) do
 				if desc:IsA("GuiButton") and desc.Visible then
 					local dn = desc.Name:lower()
 					local txt = desc:IsA("TextButton") and desc.Text:lower() or ""
-					if dn:find("rank", 1, true) or dn:find("promo", 1, true) or dn:find("overlay", 1, true) or dn:find("dismiss", 1, true) or txt:find("continue", 1, true) then
-						if firesignal then pcall(firesignal, desc.Activated) end
+					if dn:find("rank", 1, true) or dn:find("promo", 1, true) or dn:find("overlay", 1, true) or dn:find("dismiss", 1, true) or dn:find("continue", 1, true) or txt:find("continue", 1, true) then
+						clickBtn(desc)
 					end
 				end
 			end
 		end
+
+		-- 3. RewardPopup (if popped up after match)
+		local rewardPopup = pg:FindFirstChild("RewardPopup")
+		if rewardPopup and rewardPopup:IsA("ScreenGui") and rewardPopup.Enabled then
+			for _, desc in ipairs(rewardPopup:GetDescendants()) do
+				if desc:IsA("GuiButton") and desc.Visible then
+					local dn = desc.Name:lower()
+					local txt = desc:IsA("TextButton") and desc.Text:lower() or ""
+					if dn:find("close", 1, true) or dn:find("ok", 1, true) or dn:find("claim", 1, true) or dn:find("continue", 1, true) or dn:find("bg", 1, true) or txt:find("continue", 1, true) or txt:find("ok", 1, true) then
+						clickBtn(desc)
+						break
+					end
+				end
+			end
+		end
+		return clicked
+	end
+
+	function Loops.AutoPvpTick()
+		Loops.BindPvpEvents()
+		local pg = LocalPlayer:FindFirstChild("PlayerGui")
+		local pvpGui = pg and pg:FindFirstChild("Pvp")
+
+		-- Fast-click post-match summary / Reveal / RankUp overlays (runs every 0.5s, skips 1.2s remote cooldown)
+		if Loops.ClickPostMatchUi(pg) then
+			return
+		end
+
+		if os.clock() - Loops.lastPvpAt < 1.2 then return end
+		local bk = tostring(LocalPlayer:GetAttribute("BattleKind") or "")
+		local pvpMatchAttr = LocalPlayer:GetAttribute("PvpMatch")
+		local inPvpMatchAttr = pvpMatchAttr ~= nil and pvpMatchAttr ~= false and pvpMatchAttr ~= ""
+		local isPvp = PlaceId == 128608990840351 or bk == "PvP" or bk == "Pvp" or LocalPlayer:GetAttribute("PvpSide") ~= nil or inPvpMatchAttr
 
 		local results = pg and pg:FindFirstChild("Results")
 		local endScreen = results and results:FindFirstChild("EndScreen")
