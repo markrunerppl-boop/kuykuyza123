@@ -461,6 +461,29 @@ function GameData.Refresh()
         Stats.LiveMap.ArenaShopCount = (aShop and type(aShop.items) == "table") and #aShop.items or 0
     end
 
+    if GameData.Shared.Raid then
+        local raidMod = GameData.Shared.Raid
+        if type(raidMod.Diffs) == "table" and #raidMod.Diffs > 0 then
+            local diffCache = {}
+            for i, d in ipairs(raidMod.Diffs) do
+                local name = (type(d) == "table" and d.name) and tostring(d.name) or ("DIFF " .. tostring(i))
+                local lv = (type(d) == "table" and d.level) and (" (Lv." .. tostring(d.level) .. ")") or ""
+                table.insert(diffCache, { value = i, label = tostring(i) .. ". " .. name .. lv })
+            end
+            Stats.LiveMap.RaidDiffs = diffCache
+        end
+        if type(raidMod.List) == "table" and #raidMod.List > 0 then
+            local bossCache = {}
+            local bosses = type(raidMod.Bosses) == "table" and raidMod.Bosses or nil
+            for _, key in ipairs(raidMod.List) do
+                local info = bosses and bosses[key]
+                local bName = (type(info) == "table" and info.name) and tostring(info.name) or tostring(key)
+                table.insert(bossCache, { value = tostring(key), label = bName .. " [" .. tostring(key) .. "]" })
+            end
+            Stats.LiveMap.RaidBosses = bossCache
+        end
+    end
+
     Stats.LiveMap.LastSync = os.time()
     notifyStateChanged()
 end
@@ -624,6 +647,9 @@ function Helpers.GetElemBossList()
 end
 
 function Helpers.GetRaidDiffOptions()
+    if type(Stats.LiveMap.RaidDiffs) == "table" and #Stats.LiveMap.RaidDiffs > 0 then
+        return Stats.LiveMap.RaidDiffs
+    end
     local opts = {}
     local raidMod = GameData.Shared.Raid
     if raidMod and type(raidMod.Diffs) == "table" and #raidMod.Diffs > 0 then
@@ -642,6 +668,9 @@ function Helpers.GetRaidDiffOptions()
 end
 
 function Helpers.GetRaidBossOptions()
+    if type(Stats.LiveMap.RaidBosses) == "table" and #Stats.LiveMap.RaidBosses > 0 then
+        return Stats.LiveMap.RaidBosses
+    end
     local opts = {}
     local raidMod = GameData.Shared.Raid
     if raidMod then
@@ -658,9 +687,8 @@ function Helpers.GetRaidBossOptions()
     end
     return {
         { value = "raid_gun", label = "Gun Devil [raid_gun]" },
-        { value = "rb_void", label = "Void [rb_void]" },
-        { value = "rb_skull", label = "Skeleton Knight [rb_skull]" },
         { value = "rb_golem", label = "Siege Golem [rb_golem]" },
+        { value = "rb_twin", label = "Twin Devils [rb_twin]" },
     }
 end
 
