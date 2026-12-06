@@ -3484,7 +3484,7 @@ local function main()
 			return
 		end
 
-		setStatus(isReanalyze and "🔍 กำลังวิเคราะห์ชุดเดิมและจัดชุดใหม่..." or "⚡ กำลังคำนวณและใส่ของให้ทีม...", true)
+		setStatus(isReanalyze and "🔍 กำลังซิงค์คลังล่าสุดและวิเคราะห์ชุดใหม่..." or "⚡ กำลังซิงค์คลังล่าสุดและคำนวณของตามสาย...", true)
 
 		-- Refresh live inventory reliably via InventoryChanged (2.5s timeout)
 		local req = Net.Remote("RequestInventory")
@@ -3492,17 +3492,24 @@ local function main()
 		local liveInv = nil
 		if req and chg and chg:IsA("RemoteEvent") then
 			local conn = chg.OnClientEvent:Connect(function(data)
-				if type(data) == "table" then liveInv = data end
+				if type(data) == "table" and type(data.units) == "table" and type(data.items) == "table" then
+					liveInv = data
+				end
 			end)
 			pcall(function() req:FireServer() end)
 			local t0 = os.clock()
-			while liveInv == nil and os.clock() - t0 < 1.2 and Core._alive do
+			while liveInv == nil and os.clock() - t0 < 2.5 and Core._alive do
 				task.wait(0.05)
 			end
 			pcall(function() conn:Disconnect() end)
 		elseif req then
 			pcall(function() req:FireServer() end)
-			task.wait(0.6)
+			task.wait(0.8)
+		end
+		if liveInv then
+			Helpers.Inventory = liveInv
+		elseif type(Helpers.Inventory) == "table" then
+			logAction("SMART", "⚠️ เซิร์ฟเวอร์ส่งคลังช้าเกิน 2.5 วิ — ใช้ข้อมูลคลังล่าสุดที่แคชไว้", false)
 		end
 		local inv = liveInv or Helpers.Inventory
 		if type(inv) ~= "table" or type(inv.units) ~= "table" or type(inv.items) ~= "table" then
@@ -3888,9 +3895,12 @@ local function main()
 
 				if c.slot == "Weapon" then
 					if entry.isHealer then
-						if f.arrowOfHope and not teamHas.roseprism then sc += 16000 end
-						if f.teamAura then sc += 6000 end
-						if c.ps == "AttackSpeed" then sc += c.pv * 60 end
+						if f.arrowOfHope and not teamHas.roseprism then sc += 16000
+						elseif needAntiHeal and not teamHas.antiHeal50 and f.antiHeal50 then sc += 15500
+						elseif f.teamAura then sc += 11000
+						elseif f.shield or f.dmgReduce then sc += 9500 end
+						if c.ps == "AttackSpeed" then sc += c.pv * 60
+						elseif c.ps == "HealthPct" then sc += c.pv * 45 end
 					elseif stratId == "CarryLeveling" then
 						if entry.isLeveling then
 							-- Leveling units carry team-heal/buff/CC weapons so the Carry stays alive and hits harder
@@ -3984,35 +3994,72 @@ local function main()
 						if teamHas.sunderCount == 0 and f.sunder then sc += 11500 end
 						if c.ps == "AttackSpeed" or c.ps == "CritChance" then sc += c.pv * 60 end
 					else
-						-- AutoMeta (Button 1 default): Max damage stackable for selected mode
-						if isBossMode then
+						-- AutoMeta (Button 1 default): Real-time archetype-aware scoring for selected mode
+						if entry.isLeveling then
+							if f.arrowOfHope and not teamHas.roseprism then sc += 16500
+							elseif needAntiHeal and not teamHas.antiHeal50 and f.antiHeal50 then sc += 15500
+							elseif f.shield or f.dmgReduce then sc += 13500
+							elseif f.stunOrParalyze or c.fx.DoubleStrike then sc += 12500
+							elseif f.teamAura then sc += 12000
+							elseif teamHas.sunderCount == 0 and f.sunder then sc += 10500 end
+							if c.ps == "AttackSpeed" then sc += c.pv * 65 end
+						elseif entry.isFrontline then
+							if needAntiHeal and not teamHas.antiHeal50 and f.antiHeal50 then sc += 15000
+							elseif teamHas.sunderCount == 0 and f.sunder and f.crit then sc += 14500
+							elseif isBossMode and needArmorPierce and f.armorPierce then sc += 14000
+							elseif f.lifesteal then sc += 13800
+							elseif f.shield then sc += 13200
+							elseif isBossMode and f.bossDmg then sc += 13000
+							elseif c.fx.DoubleStrike then sc += 10500 end
+							if c.ps == "AttackSpeed" or c.ps == "DamagePct" then sc += c.pv * 55
+							elseif c.ps == "HealthPct" then sc += c.pv * 45 end
+						elseif entry.usesMana then
+							if f.skillEcho then sc += 14800
+							elseif f.manaOnKill then sc += 14500
+							elseif teamHas.sunderCount == 0 and f.sunder and f.crit then sc += 14200
+							elseif isBossMode and f.bossDmg then sc += 13500
+							elseif f.mana then sc += 12800
+							elseif c.fx.DoubleStrike then sc += 11500 end
+							if c.ps == "AttackSpeed" or c.ps == "DamagePct" or c.ps == "CritChance" then sc += c.pv * 60 end
+						elseif isBossMode then
 							if teamHas.sunderCount == 0 and f.sunder and f.crit then
-								sc += 14000
+								sc += 14800
 							elseif needArmorPierce and f.armorPierce then
-								sc += 13500
+								sc += 14200
+							elseif f.armorMelt then
+								sc += 13600
 							elseif f.bossDmg then
-								sc += 13200
+								sc += 13500
 							elseif f.sunder and f.crit then
-								sc += 11500
+								sc += 11800
+							elseif f.ramp then
+								sc += 11000
 							elseif c.fx.DoubleStrike then
-								sc += 9500
+								sc += 9800
 							end
+							if c.ps == "AttackSpeed" or c.ps == "DamagePct" or c.ps == "CritChance" then sc += c.pv * 60 end
 						else
-							if f.sunder and f.crit then sc += 13500 end
-							if isStoryFast and (f.execute or f.teamAura) then sc += 12000 end
-							if f.bossDmg and not entry.hitsAll then sc += 11000 end
-							if c.fx.DoubleStrike then sc += 9500 end
+							if teamHas.sunderCount == 0 and f.sunder and f.crit then sc += 14500
+							elseif isStoryFast and (f.execute or f.teamAura) then sc += 13800
+							elseif f.killStack then sc += 13500
+							elseif f.sunder and f.crit then sc += 13200
+							elseif f.bossDmg and not entry.hitsAll then sc += 11500
+							elseif f.ramp then sc += 11000
+							elseif c.fx.DoubleStrike then sc += 9800 end
+							if c.ps == "AttackSpeed" or c.ps == "DamagePct" or c.ps == "CritChance" then sc += c.pv * 60 end
 						end
-						if c.ps == "AttackSpeed" or c.ps == "DamagePct" or c.ps == "CritChance" then sc += c.pv * 55 end
 					end
 				elseif c.slot == "Hat" then
 					if entry.isHealer and (stratId == "Wave30Push" or stratId == "ArmorBreak" or stratId == "AutoMeta" or stratId == "TankReflect" or stratId == "SustainCounter") then
-						-- Keep Tsunade/Healer alive at range 4.5 (antiOneShot / invincible > team aura)
-						if f.antiOneShot and f.lifesteal then sc += 17500
+						-- Keep Tsunade/Healer alive at range 4.5 (antiHeal50 if boss/raid needs it > antiOneShot / invincible > antiCC > healBoost > team aura)
+						if needAntiHeal and not teamHas.antiHeal50 and f.antiHeal50 then sc += 17800
+						elseif f.antiOneShot and f.lifesteal then sc += 17500
 						elseif f.antiOneShot then sc += 16800
 						elseif f.antiCC and needAntiCC then sc += 15500
+						elseif f.healBoost then sc += 14000
 						elseif f.speedAura and f.teamAura then sc += 12000 end
 						if c.ps == "HealthPct" then sc += c.pv * 75
+						elseif c.ps == "ManaGain" then sc += c.pv * 55
 						elseif c.ps == "DamagePct" then sc += c.pv * 45 end
 					elseif stratId == "CarryLeveling" then
 						-- Stack StarPlatinumCap across team (team aura doesn't depend on unit level!), or antiOneShot on fragile leveling units if needed
@@ -4081,14 +4128,34 @@ local function main()
 							sc += 16500
 						elseif stratId == "Wave30Push" and teamHas.leorioCount < 2 and f.healBoost then
 							sc += 15500
-						elseif needAntiHeal and mode ~= "Raid_Push" and mode ~= "Raid_Party4" and mode ~= "Boss_DIO" and not teamHas.antiHeal50 and f.antiHeal50 and entry.isHealer then
-							sc += 17000
+						elseif stratId == "AutoMeta" and entry.isLeveling then
+							if f.speedAura and f.teamAura then sc += 15500
+							elseif f.antiOneShot then sc += 14500
+							elseif f.teamAura then sc += 12000 end
+						elseif stratId == "AutoMeta" and entry.isFrontline then
+							if f.antiOneShot and f.lifesteal then sc += 16000
+							elseif f.antiOneShot then sc += 15000
+							elseif needAntiCC and f.antiCC then sc += 14500
+							elseif f.lifesteal then sc += 13500
+							elseif f.speedAura and f.teamAura then sc += 12500 end
+						elseif stratId == "AutoMeta" and entry.usesMana then
+							if not teamHas.ponzuHat and f.manaAura then sc += 16200
+							elseif f.manaGain then sc += 15000
+							elseif f.manaAfterSkill then sc += 14500
+							elseif f.speedAura and f.teamAura then sc += 13500 end
+						elseif needAntiCC and f.antiCC then
+							sc += 15000
+						elseif f.speedAura and f.crit then
+							sc += 15500
 						elseif f.speedAura and f.teamAura then
 							sc += 14500
+						elseif f.crit then
+							sc += 12000
 						elseif f.teamAura then
 							sc += 9500
 						end
-						if (entry.usesMana or entry.isHealer) and c.ps == "ManaGain" then sc += c.pv * 55
+						if (entry.usesMana or entry.isHealer) and c.ps == "ManaGain" then sc += c.pv * 65
+						elseif (entry.isFrontline or entry.isLeveling) and c.ps == "HealthPct" then sc += c.pv * 55
 						elseif c.ps == "DamagePct" then sc += c.pv * 50
 						elseif c.ps == "HealthPct" then sc += c.pv * 35 end
 					end
@@ -4163,14 +4230,36 @@ local function main()
 					else
 						if stratId == "Wave30Push" and not teamHas.psygerArmor and f.dmgReduce and f.regen and (c.def and c.def.Id == "Psyger0WhiteArmor" or f.teamAura) then
 							sc += 16500
+						elseif stratId == "AutoMeta" and entry.isLeveling then
+							if f.teamDeathBuff then sc += 16000
+							elseif f.parry or f.shield then sc += 15000
+							elseif f.teamAura then sc += 14000
+							elseif f.reflect or f.dmgReduce then sc += 12500 end
+						elseif stratId == "AutoMeta" and entry.isFrontline then
+							if f.shield and f.regen then sc += 15800
+							elseif f.parry then sc += 15200
+							elseif f.reflect then sc += 14500
+							elseif f.revive and not noReviveMode then sc += 14000
+							elseif f.dmgReduce then sc += 13500
+							elseif f.ramp and f.dodge then sc += 11500 end
+						elseif stratId == "AutoMeta" and entry.usesMana then
+							if f.manaStart then sc += 16200
+							elseif f.manaVeil then sc += 15000
+							elseif f.shield then sc += 12500
+							elseif f.ramp and f.dodge then sc += 11500 end
 						elseif f.ramp and f.dodge then
-							sc += 14000
+							sc += 14800
+						elseif f.parry then
+							sc += 12200
 						elseif f.shield then
-							sc += 9500
+							sc += 11000
+						elseif f.revive and not noReviveMode then
+							sc += 10200
 						elseif f.dodge then
-							sc += 8500
+							sc += 9000
 						end
-						if c.ps == "HealthPct" or c.ps == "Armor" or c.ps == "Dodge" then sc += c.pv * 45 end
+						if (entry.isFrontline or entry.isLeveling) and (c.ps == "HealthPct" or c.ps == "Armor" or c.ps == "Dodge") then sc += c.pv * 65
+						elseif c.ps == "HealthPct" or c.ps == "Armor" or c.ps == "Dodge" then sc += c.pv * 45 end
 					end
 				end
 				return sc
@@ -4347,7 +4436,7 @@ local function main()
 			end
 		end
 
-		if equipCount > 0 and req then
+		if (equipCount > 0 or scope == "TeamAndGear") and req then
 			pcall(function() req:FireServer() end)
 		end
 
