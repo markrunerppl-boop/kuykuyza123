@@ -197,6 +197,9 @@ local Config = {
         ReviveMode = "again", -- "again" | "token"
         AutoClaimAll = false,
         AutoClaimDaily = false,
+        AutoClaimIndex = false,
+        AutoClaimGuild = false,
+        AutoClaimOther = false,
         AutoTavernCollect = false,
         AutoRamenEat = false,
         RamenMeal = "parfait",
@@ -415,6 +418,8 @@ function GameData.Refresh()
     GameData.Shared.Raid = safeRequire(sharedFolder, "Raid")
     GameData.Shared.Tavern = safeRequire(sharedFolder, "Tavern")
     GameData.Shared.Ramen = safeRequire(sharedFolder, "Ramen")
+    GameData.Shared.Meta = safeRequire(sharedFolder, "Meta")
+    GameData.Shared.Guild = safeRequire(sharedFolder, "Guild")
 
     GameData.Client.UI = safeRequire(clientFolder, "UI")
     GameData.Client.PetsUI = safeRequire(clientFolder, "PetsUI")
@@ -756,6 +761,261 @@ function Helpers.ClaimDailyNow()
         return true
     end
     return false
+end
+
+function Helpers.GetLivePlayerData()
+    if GameData.Client.UI and type(GameData.Client.UI.data) == "function" then
+        local okData, liveData = pcall(GameData.Client.UI.data)
+        if okData and type(liveData) == "table" then
+            for k, v in pairs(liveData) do
+                Stats.PlayerData[k] = v
+            end
+        end
+    end
+    return Stats.PlayerData
+end
+
+function Helpers.ClaimIndexRewardsNow()
+    local meta = GameData.Shared.Meta
+    if not meta or type(meta.IndexRewards) ~= "table" or type(meta.MilestoneProgress) ~= "function" then
+        return 0
+    end
+    local pdata = Helpers.GetLivePlayerData()
+    local claimed = 0
+    for _, m in ipairs(meta.IndexRewards) do
+        if not Core.IsAlive() then break end
+        if type(m) == "table" and m.id and not (type(pdata.ms) == "table" and pdata.ms[m.id]) then
+            local okProg, prog = pcall(meta.MilestoneProgress, pdata, m)
+            if okProg and (tonumber(prog) or 0) >= (tonumber(m.goal) or 1) then
+                local ok, res = Net.Invoke("Claim", 3.5, "milestone", m.id)
+                if ok and type(res) == "table" and res.ok then
+                    claimed += 1
+                    Stats.Counters.Claims += 1
+                    if type(pdata.ms) == "table" then
+                        pdata.ms[m.id] = true
+                    end
+                    local gems = (type(res.reward) == "table" and res.reward.gems) or m.gems or 0
+                    logAction("CLAIM", string.format("Index [%s] (+%s Gems)", tostring(m.id), Helpers.FormatNumber(gems)))
+                    notifyStateChanged()
+                end
+                task.wait(0.25)
+            end
+        end
+    end
+    return claimed
+end
+
+function Helpers.ClaimAchievementsNow()
+    local meta = GameData.Shared.Meta
+    if not meta then return 0 end
+    local pdata = Helpers.GetLivePlayerData()
+    local claimed = 0
+
+    if type(meta.Achievements) == "table" and type(meta.MilestoneProgress) == "function" then
+        for _, m in ipairs(meta.Achievements) do
+            if not Core.IsAlive() then break end
+            if type(m) == "table" and m.id and not (type(pdata.ms) == "table" and pdata.ms[m.id]) then
+                local okProg, prog = pcall(meta.MilestoneProgress, pdata, m)
+                if okProg and (tonumber(prog) or 0) >= (tonumber(m.goal) or 1) then
+                    local ok, res = Net.Invoke("Claim", 3.5, "milestone", m.id)
+                    if ok and type(res) == "table" and res.ok then
+                        claimed += 1
+                        Stats.Counters.Claims += 1
+                        if type(pdata.ms) == "table" then
+                            pdata.ms[m.id] = true
+                        end
+                        logAction("CLAIM", "Achievement [" .. tostring(m.id) .. "]")
+                        notifyStateChanged()
+                    end
+                    task.wait(0.25)
+                end
+            end
+        end
+    end
+
+    if type(meta.Missions) == "table" and type(pdata.quest) == "table" then
+        local quest = pdata.quest
+        local progTbl = type(quest.prog) == "table" and quest.prog or {}
+        local doneTbl = type(quest.done) == "table" and quest.done or {}
+        local allDone = true
+        for _, ms in ipairs(meta.Missions) do
+            if not Core.IsAlive() then break end
+            if type(ms) == "table" and ms.id then
+                local isDone = doneTbl[ms.id] == true
+                if not isDone then
+                    if (tonumber(progTbl[ms.stat]) or 0) >= (tonumber(ms.goal) or 1) then
+                        local ok, res = Net.Invoke("Claim", 3.5, "mission", ms.id)
+                        if ok and type(res) == "table" and res.ok then
+                            claimed += 1
+                            Stats.Counters.Claims += 1
+                            doneTbl[ms.id] = true
+                            isDone = true
+                            logAction("CLAIM", "Mission [" .. tostring(ms.id) .. "]")
+                            notifyStateChanged()
+                        end
+                        task.wait(0.25)
+                    end
+                end
+                if not isDone then
+                    allDone = false
+                end
+            end
+        end
+        if allDone and not quest.bonus then
+            local okB, resB = Net.Invoke("Claim", 3.5, "bonus")
+            if okB and type(resB) == "table" and resB.ok then
+                claimed += 1
+                Stats.Counters.Claims += 1
+                quest.bonus = true
+                logAction("CLAIM", "Claimed All-Missions Bonus")
+                notifyStateChanged()
+            end
+        end
+    end
+
+    return claimed
+end
+
+function Helpers.ClaimGuildNow()
+    local okView, view = Net.Invoke("Guild", 3.5, "view")
+    if not (okView and type(view) == "table" and view.ok) then
+        return 0
+    end
+    local claimed = 0
+
+    if type(view.chest) == "table" and view.chest.claim == true then
+        local okC, resC = Net.Invoke("Guild", 3.5, "claim")
+        if okC and type(resC) == "table" and resC.ok then
+            claimed += 1
+            Stats.Counters.Claims += 1
+            logAction("GUILD", "Claimed Daily Guild Chest")
+            notifyStateChanged()
+        end
+        task.wait(0.3)
+    end
+
+    if type(view.quests) == "table" and type(view.quests.list) == "table" then
+        for _, q in ipairs(view.quests.list) do
+            if not Core.IsAlive() then break end
+            if type(q) == "table" and q.id and not q.got and (tonumber(q.have) or 0) >= (tonumber(q.goal) or 1) then
+                local okQ, resQ = Net.Invoke("Guild", 3.5, "quest", q.id)
+                if okQ and type(resQ) == "table" and resQ.ok then
+                    claimed += 1
+                    Stats.Counters.Claims += 1
+                    logAction("GUILD", "Claimed Guild Quest [" .. tostring(q.id) .. "]")
+                    notifyStateChanged()
+                end
+                task.wait(0.25)
+            end
+        end
+    end
+
+    if type(view.milestones) == "table" then
+        for _, m in ipairs(view.milestones) do
+            if not Core.IsAlive() then break end
+            if type(m) == "table" and m.id and not m.got and (tonumber(m.have) or 0) >= (tonumber(m.goal) or 1) then
+                local okM, resM = Net.Invoke("Guild", 3.5, "milestone", m.id)
+                if okM and type(resM) == "table" and resM.ok then
+                    claimed += 1
+                    Stats.Counters.Claims += 1
+                    logAction("GUILD", "Claimed Guild Milestone [" .. tostring(m.id) .. "]")
+                    notifyStateChanged()
+                end
+                task.wait(0.25)
+            end
+        end
+    end
+
+    return claimed
+end
+
+Helpers._lastGroupTry = 0
+function Helpers.ClaimOtherNow()
+    local pdata = Helpers.GetLivePlayerData()
+    local claimed = 0
+
+    -- 1. Group Reward (cooldown 60s if not joined yet)
+    if not pdata.groupGift and (os.clock() - (Helpers._lastGroupTry or 0) >= 60) then
+        Helpers._lastGroupTry = os.clock()
+        local okG, resG = Net.Invoke("Claim", 3.5, "group")
+        if okG and type(resG) == "table" and resG.ok then
+            claimed += 1
+            Stats.Counters.Claims += 1
+            pdata.groupGift = true
+            logAction("CLAIM", "Claimed Group Reward")
+            notifyStateChanged()
+        end
+        task.wait(0.25)
+    end
+
+    -- 2. Auction Mail Claim All
+    if type(pdata.ah) == "table" and type(pdata.ah.hold) == "table" and next(pdata.ah.hold) ~= nil then
+        local okA, resA = Net.Invoke("Auction", 3.5, "claim", "all")
+        if okA and type(resA) == "table" and resA.ok then
+            claimed += 1
+            Stats.Counters.Claims += 1
+            logAction("AUCTION", "Claimed Auction Mail (" .. tostring(resA.n or 1) .. " items)")
+            notifyStateChanged()
+        end
+        task.wait(0.25)
+    end
+
+    -- 3. Guild Loot Bags
+    local petsMod = GameData.Shared.Pets
+    local guildBagField = (petsMod and type(petsMod.LootBag) == "table" and petsMod.LootBag.field) or "guildBags"
+    local guildBagCount = tonumber(pdata[guildBagField]) or 0
+    if guildBagCount > 0 then
+        local toOpen = math.min(5, guildBagCount)
+        for _ = 1, toOpen do
+            if not Core.IsAlive() then break end
+            local okB, resB = Net.Invoke("Guild", 3.5, "openbag")
+            if okB and type(resB) == "table" and resB.ok then
+                claimed += 1
+                Stats.Counters.Claims += 1
+                logAction("BAG", "Opened Guild Loot Bag")
+                notifyStateChanged()
+            else
+                break
+            end
+            task.wait(0.25)
+        end
+    end
+
+    -- 4. World Boss Loot Bags
+    local wbBagField = (petsMod and type(petsMod.WorldBag) == "table" and petsMod.WorldBag.field) or "wbBags"
+    local wbBagCount = tonumber(pdata[wbBagField]) or 0
+    if wbBagCount > 0 then
+        local toOpen = math.min(5, wbBagCount)
+        for _ = 1, toOpen do
+            if not Core.IsAlive() then break end
+            local okW, resW = Net.Invoke("WorldBoss", 3.5, "openbag")
+            if okW and type(resW) == "table" and resW.ok then
+                claimed += 1
+                Stats.Counters.Claims += 1
+                logAction("BAG", "Opened World Boss Loot Bag")
+                notifyStateChanged()
+            else
+                break
+            end
+            task.wait(0.25)
+        end
+    end
+
+    return claimed
+end
+
+function Helpers.ClaimEverythingNow()
+    Helpers.ClaimAllNow()
+    task.wait(0.25)
+    Helpers.ClaimDailyNow()
+    task.wait(0.25)
+    Helpers.ClaimIndexRewardsNow()
+    task.wait(0.25)
+    Helpers.ClaimAchievementsNow()
+    task.wait(0.25)
+    Helpers.ClaimGuildNow()
+    task.wait(0.25)
+    Helpers.ClaimOtherNow()
 end
 
 function Helpers.RedeemKnownCodes()
@@ -1221,15 +1481,41 @@ function Loops.StartAll()
     task.spawn(function()
         local lastTavernTick = 0
         local lastRamenTick = 0
+        local lastAchTick = 0
+        local lastIndexTick = 0
+        local lastGuildTick = 0
+        local lastOtherTick = 0
         while Core.IsAlive() do
             if Config.State.AutoClaimAll then
                 Helpers.ClaimAllNow()
+                if os.clock() - lastAchTick >= 15 then
+                    lastAchTick = os.clock()
+                    Helpers.ClaimAchievementsNow()
+                end
                 task.wait(0.6)
             end
 
             if Config.State.AutoClaimDaily then
                 Helpers.ClaimDailyNow()
                 task.wait(0.6)
+            end
+
+            if Config.State.AutoClaimIndex and (os.clock() - lastIndexTick >= 10) then
+                lastIndexTick = os.clock()
+                Helpers.ClaimIndexRewardsNow()
+                task.wait(0.4)
+            end
+
+            if Config.State.AutoClaimGuild and (os.clock() - lastGuildTick >= 20) then
+                lastGuildTick = os.clock()
+                Helpers.ClaimGuildNow()
+                task.wait(0.4)
+            end
+
+            if Config.State.AutoClaimOther and (os.clock() - lastOtherTick >= 15) then
+                lastOtherTick = os.clock()
+                Helpers.ClaimOtherNow()
+                task.wait(0.4)
             end
 
             if Config.State.AutoTavernCollect and (os.clock() - lastTavernTick >= 20) then
@@ -2230,7 +2516,9 @@ function UI.Build()
 
     addSectionHeader(pHome, "QUICK ACTIONS")
     addActionButton(pHome, "🎁 Claim All Rewards (Now)", UI.Theme.Success, function()
-        Helpers.ClaimAllNow()
+        task.spawn(function()
+            Helpers.ClaimEverythingNow()
+        end)
     end)
     addActionButton(pHome, "🎟️ Redeem Known Update Codes", UI.Theme.CardHover, function()
         Helpers.RedeemKnownCodes()
@@ -2422,6 +2710,9 @@ function UI.Build()
     addSectionHeader(pPets, "REWARDS, TAVERN, RAMEN & TOKEN SHOP")
     addToggle(pPets, "Auto Claim All", "รับของรางวัลทั้งหมด (Bags/Quests/AFK) อัตโนมัติ", "AutoClaimAll")
     addToggle(pPets, "Auto Claim Daily", "รับของรางวัลรายวันอัตโนมัติ", "AutoClaimDaily")
+    addToggle(pPets, "Auto Claim Index", "รับรางวัลสะสมตัวละครใน Index (Collection Milestones) อัตโนมัติ", "AutoClaimIndex")
+    addToggle(pPets, "Auto Claim Guild", "รับ Guild Chest, Guild Quests และ Guild Milestones อัตโนมัติ", "AutoClaimGuild")
+    addToggle(pPets, "Auto Claim Other & Bags", "รับ Group Reward, Auction Mail และเปิด Guild/WorldBoss Bags อัตโนมัติ", "AutoClaimOther")
     addToggle(pPets, "Auto Tavern Collect", "รับ XP/รางวัลจาก Tavern ที่ครบเวลาอัตโนมัติ", "AutoTavernCollect")
     addToggle(pPets, "Auto Eat Ramen Buff", "กินบัฟ Ramen อัตโนมัติทุก 60 วิ (ถ้ามีในกระเป๋า)", "AutoRamenEat")
     addCycleSelector(pPets, "Ramen Meal", "RamenMeal", { "parfait", "dragonbun", "shavedice", "firecurry", "sushi" })
