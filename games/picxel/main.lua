@@ -56,7 +56,7 @@ end
 -- 1. CORE SESSION MANAGER (ISOLATED FROM OTHER SCRIPTS)
 -- ============================================================================
 local Core = {
-    Version = "1.1.0",
+    Version = "1.2.0",
     GuiName = "KuykuyHub_Picxel_UI",
     ConfigFile = "KuykuyHub_Picxel_10774764208.json",
     SessionId = HttpService:GenerateGUID(false),
@@ -124,7 +124,16 @@ local Stats = {
         inStory = false,
         storyStage = 0,
         storyWave = 0,
+        storyDiff = 1,
         inWorldBoss = false,
+    },
+    StoryFarm = {
+        Skipped = {},
+        Attempts = {},
+        StartFails = {},
+        LastResult = nil,
+        ActiveTarget = nil,
+        DoneNotified = false,
     },
     LiveMap = {
         FeaturedMythic = "N/A",
@@ -181,6 +190,8 @@ local Config = {
         AutoMaxSpeed = false,
         AutoStory = false,
         StoryMode = "next", -- "next" | "repeat"
+        AutoStory3Star = false,
+        Story3StarDiff = 0, -- 0 = All Unlocked (1..4) | 1..4 = Specific Diff
         AutoRaid = false,
         RaidDiff = 1,
         RaidBosses = {},
@@ -571,6 +582,206 @@ function Helpers.IsInStory()
         local leaveBtn = rb:FindFirstChild("LeaveStory", true)
         if leaveBtn and leaveBtn:IsA("GuiObject") and leaveBtn.Visible then
             return true
+        end
+    end
+    return false
+end
+
+function Helpers.GetStoryDiffOptions()
+    local opts = {
+        { value = 0, label = "All Unlocked (1 -> Max)" },
+    }
+    local storyMod = GameData.Shared.Story
+    if storyMod and type(storyMod.Diffs) == "table" and #storyMod.Diffs > 0 then
+        for i, d in ipairs(storyMod.Diffs) do
+            local name = (type(d) == "table" and tostring(d.name or ("DIFF " .. i))) or ("DIFF " .. i)
+            table.insert(opts, { value = i, label = string.format("%d: %s", i, name) })
+        end
+    else
+        table.insert(opts, { value = 1, label = "1: NORMAL" })
+        table.insert(opts, { value = 2, label = "2: HARD" })
+        table.insert(opts, { value = 3, label = "3: NIGHTMARE" })
+        table.insert(opts, { value = 4, label = "4: ABYSS" })
+    end
+    return opts
+end
+
+function Helpers.GetStoryStageLabel(stageIdx, diffId)
+    local storyMod = GameData.Shared.Story
+    local diffName = "NORMAL"
+    local stageCode = "#" .. tostring(stageIdx)
+    if storyMod then
+        if type(storyMod.Diff) == "function" then
+            local okD, dObj = pcall(storyMod.Diff, diffId)
+            if okD and type(dObj) == "table" and dObj.name then
+                diffName = tostring(dObj.name)
+            end
+        elseif type(storyMod.Diffs) == "table" and type(storyMod.Diffs[diffId]) == "table" then
+            diffName = tostring(storyMod.Diffs[diffId].name or diffName)
+        end
+        if type(storyMod.Stage) == "function" then
+            local okS, sObj = pcall(storyMod.Stage, stageIdx)
+            if okS and type(sObj) == "table" and sObj.code then
+                stageCode = tostring(sObj.code)
+            end
+        end
+    end
+    return string.format("%s %s", diffName, stageCode)
+end
+
+function Helpers.ResetStory3StarSkipped(silent)
+    Stats.StoryFarm.Skipped = {}
+    Stats.StoryFarm.Attempts = {}
+    Stats.StoryFarm.StartFails = {}
+    Stats.StoryFarm.DoneNotified = false
+    if not silent then
+        logAction("STORY 3★", "Reset skipped stages list -> rescanning from Stage 1")
+    end
+end
+
+function Helpers.FindNextStory3StarTarget(pData)
+    local storyMod = GameData.Shared.Story
+    if not storyMod or type(storyMod.Prog) ~= "function" or type(storyMod.Unlocked) ~= "function" then
+        return nil, nil, nil
+    end
+    local totalStages = tonumber(storyMod.Count) or (type(storyMod.Stages) == "table" and #storyMod.Stages) or 0
+    if totalStages < 1 then
+        return nil, nil, nil
+    end
+
+    local maxDiff = (type(storyMod.Diffs) == "table" and #storyMod.Diffs > 0) and #storyMod.Diffs or 1
+    local wantDiff = tonumber(Config.State.Story3StarDiff) or 0
+    local diffList = {}
+    if wantDiff >= 1 and wantDiff <= maxDiff then
+        table.insert(diffList, wantDiff)
+    else
+        for d = 1, maxDiff do
+            table.insert(diffList, d)
+        end
+    end
+
+    for _, diffId in ipairs(diffList) do
+        local diffUnlocked = (diffId == 1)
+        if type(storyMod.DiffUnlocked) == "function" then
+            local okU, uVal = pcall(storyMod.DiffUnlocked, pData, diffId)
+            if okU then
+                diffUnlocked = (uVal == true)
+            end
+        end
+        if diffUnlocked then
+            local okP, prog = pcall(storyMod.Prog, pData, diffId)
+            if okP and type(prog) == "table" then
+                local firstIdx = 1
+                if type(storyMod.First) == "function" then
+                    local okF, fVal = pcall(storyMod.First, diffId)
+                    if okF and tonumber(fVal) and tonumber(fVal) >= 1 then
+                        firstIdx = tonumber(fVal)
+                    end
+                end
+                for stageIdx = firstIdx, totalStages do
+                    local okSt, stageUnlocked = pcall(storyMod.Unlocked, prog, stageIdx)
+                    if okSt and stageUnlocked == true then
+                        local stars = tonumber(prog[stageIdx]) or 0
+                        if stars < 3 then
+                            local key = tostring(diffId) .. ":" .. tostring(stageIdx)
+                            if not Stats.StoryFarm.Skipped[key] then
+                                return diffId, stageIdx, stars
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return nil, nil, nil
+end
+
+function Helpers.ProcessStory3StarResult()
+    local res = Stats.StoryFarm.LastResult
+    if not res or res.handled then
+        return false
+    end
+    res.handled = true
+
+    local diffId = tonumber(res.diff) or 1
+    local stageIdx = tonumber(res.stage) or 0
+    if stageIdx < 1 then
+        return true
+    end
+
+    local key = tostring(diffId) .. ":" .. tostring(stageIdx)
+    local label = Helpers.GetStoryStageLabel(stageIdx, diffId)
+    local stars = tonumber(res.stars) or 0
+
+    if res.win and stars >= 3 then
+        Stats.StoryFarm.Attempts[key] = nil
+        Stats.StoryFarm.StartFails[key] = nil
+        Stats.StoryFarm.Skipped[key] = nil
+        Stats.StoryFarm.DoneNotified = false
+        logAction("STORY 3★", label .. " -> 3★ Complete!")
+    elseif not res.win then
+        Stats.StoryFarm.Skipped[key] = true
+        Stats.StoryFarm.Attempts[key] = nil
+        logAction("STORY 3★", label .. " -> Failed (Defeated) -> Skipped for now")
+    else
+        local tries = (Stats.StoryFarm.Attempts[key] or 0) + 1
+        Stats.StoryFarm.Attempts[key] = tries
+        if tries >= 2 then
+            Stats.StoryFarm.Skipped[key] = true
+            logAction("STORY 3★", string.format("%s -> %d★ (%d/2 tries) -> Skipped for now", label, stars, tries))
+        else
+            logAction("STORY 3★", string.format("%s -> %d★ (Retry %d/2 for 3★)", label, stars, tries))
+        end
+    end
+    return true
+end
+
+function Helpers.TryStartStory3Star(pData)
+    Helpers.ProcessStory3StarResult()
+
+    local diffId, stageIdx, curStars = Helpers.FindNextStory3StarTarget(pData)
+    if not stageIdx then
+        if not Stats.StoryFarm.DoneNotified then
+            Stats.StoryFarm.DoneNotified = true
+            local skippedCount = Helpers.CountKeys(Stats.StoryFarm.Skipped)
+            if skippedCount > 0 then
+                logAction("STORY 3★", string.format("No more reachable <3★ stages (%d skipped). Upgrade team & Reset Skipped.", skippedCount))
+            else
+                logAction("STORY 3★", "All unlocked Story stages are already 3★!")
+            end
+        end
+        return false
+    end
+
+    Stats.StoryFarm.DoneNotified = false
+    local key = tostring(diffId) .. ":" .. tostring(stageIdx)
+    local label = Helpers.GetStoryStageLabel(stageIdx, diffId)
+    local okStart, resStart = Net.Invoke("Story", 3.5, "start", stageIdx, diffId)
+    if okStart and type(resStart) == "table" and resStart.ok then
+        Stats.BattleState.inStory = true
+        Stats.BattleState.storyStage = stageIdx
+        Stats.BattleState.storyDiff = diffId
+        Stats.StoryFarm.ActiveTarget = { diff = diffId, stage = stageIdx }
+        Stats.StoryFarm.StartFails[key] = nil
+        Stats.Counters.Fights += 1
+        logAction("STORY 3★", string.format("Started %s (%d★ -> 3★)", label, curStars or 0))
+        notifyStateChanged()
+        return true
+    end
+
+    local msg = (type(resStart) == "table" and tostring(resStart.msg or "")) or tostring(resStart or "Failed")
+    local lowerMsg = string.lower(msg)
+    if lowerMsg:find("bag") or lowerMsg:find("full") or lowerMsg:find("inventory") then
+        logAction("STORY 3★", "Paused (" .. msg .. ")")
+        return false
+    end
+    if not lowerMsg:find("already") and not lowerMsg:find("busy") and not lowerMsg:find("fight") then
+        local fails = (Stats.StoryFarm.StartFails[key] or 0) + 1
+        Stats.StoryFarm.StartFails[key] = fails
+        if fails >= 2 then
+            Stats.StoryFarm.Skipped[key] = true
+            logAction("STORY 3★", label .. " -> Cannot start (" .. msg .. ") -> Skipped")
         end
     end
     return false
@@ -1650,6 +1861,7 @@ local function bindRealtimeListeners()
                     Stats.BattleState.inStory = true
                     Stats.BattleState.storyStage = tonumber(payload.story.stage) or 0
                     Stats.BattleState.storyWave = tonumber(payload.story.wave) or 0
+                    Stats.BattleState.storyDiff = tonumber(payload.story.diff) or Stats.BattleState.storyDiff or 1
                 else
                     Stats.BattleState.inStory = false
                     Stats.BattleState.storyStage = 0
@@ -1661,6 +1873,7 @@ local function bindRealtimeListeners()
                     Stats.BattleState.inStory = true
                     Stats.BattleState.storyStage = tonumber(payload.story.stage) or Stats.BattleState.storyStage
                     Stats.BattleState.storyWave = tonumber(payload.story.wave) or Stats.BattleState.storyWave
+                    Stats.BattleState.storyDiff = tonumber(payload.story.diff) or Stats.BattleState.storyDiff or 1
                 end
             elseif kind == "worldboss" and type(payload) == "table" then
                 if payload.fell then
@@ -1685,6 +1898,39 @@ local function bindRealtimeListeners()
                 notifyStateChanged()
             elseif kind == "storyend" or kind == "story_end" then
                 Stats.BattleState.inStory = false
+                local storyMod = GameData.Shared.Story
+                local endStage = (type(payload) == "table" and tonumber(payload.stage)) or Stats.BattleState.storyStage or 0
+                local rawDiff = (type(payload) == "table" and tonumber(payload.diff)) or Stats.BattleState.storyDiff or 1
+                local endDiff = rawDiff
+                if storyMod and type(storyMod.DiffId) == "function" then
+                    local okD, dId = pcall(storyMod.DiffId, rawDiff)
+                    if okD and tonumber(dId) then
+                        endDiff = tonumber(dId)
+                    end
+                end
+                local endWin = type(payload) == "table" and payload.win == true
+                local endStars = (type(payload) == "table" and tonumber(payload.stars)) or 0
+                if endWin and endStage >= 1 and endStars > 0 and storyMod and type(storyMod.Diff) == "function" then
+                    local okObj, diffObj = pcall(storyMod.Diff, endDiff)
+                    if okObj and type(diffObj) == "table" and diffObj.key then
+                        if type(Stats.PlayerData[diffObj.key]) ~= "table" then
+                            Stats.PlayerData[diffObj.key] = {}
+                        end
+                        local curS = tonumber(Stats.PlayerData[diffObj.key][endStage]) or 0
+                        if endStars > curS then
+                            Stats.PlayerData[diffObj.key][endStage] = endStars
+                        end
+                    end
+                end
+                Stats.StoryFarm.LastResult = {
+                    stage = endStage,
+                    diff = endDiff,
+                    win = endWin,
+                    stars = endStars,
+                    at = os.clock(),
+                    handled = false,
+                }
+                notifyStateChanged()
             end
         end))
     end
@@ -1803,7 +2049,17 @@ function Loops.StartAll()
                 end
             end
 
-            if Config.State.AutoStory then
+            if Config.State.AutoStory3Star then
+                if pData.storyAuto ~= false then
+                    Net.Fire("Setting", "storyAuto", false)
+                    pData.storyAuto = false
+                end
+                Helpers.ProcessStory3StarResult()
+                if not Helpers.IsInSpecialMode() and (os.clock() - lastStoryTry >= 2.5) then
+                    lastStoryTry = os.clock()
+                    Helpers.TryStartStory3Star(pData)
+                end
+            elseif Config.State.AutoStory then
                 local wantStory = (Config.State.StoryMode == "repeat") and "repeat" or true
                 if pData.storyAuto ~= wantStory then
                     Net.Fire("Setting", "storyAuto", wantStory)
@@ -3170,9 +3426,31 @@ function UI.Build()
         end
     end)
     addCycleSelector(pCombat, "Story Mode", "StoryMode", { "next", "repeat" }, function(val)
-        if Config.State.AutoStory then
+        if Config.State.AutoStory and not Config.State.AutoStory3Star then
             Net.Fire("Setting", "storyAuto", val == "repeat" and "repeat" or true)
         end
+    end)
+    addToggle(pCombat, "Auto Story 3★ Farm", "ไล่ฟาร์มเก็บ 3 ดาวทุกด่านจากด่านแรกสุด (ไม่ผ่าน/ไม่ครบข้ามก่อน)", "AutoStory3Star", function(on)
+        if on then
+            Stats.StoryFarm.DoneNotified = false
+            Net.Fire("Setting", "storyAuto", false)
+            Stats.PlayerData.storyAuto = false
+            if not Helpers.IsInSpecialMode() then
+                task.spawn(function()
+                    local liveData = Helpers.GetLivePlayerData()
+                    Helpers.TryStartStory3Star(liveData)
+                end)
+            end
+        elseif Config.State.AutoStory then
+            local mode = (Config.State.StoryMode == "repeat") and "repeat" or true
+            Net.Fire("Setting", "storyAuto", mode)
+        end
+    end)
+    addDropdown(pCombat, "Story 3★ Difficulty", "Story3StarDiff", Helpers.GetStoryDiffOptions, function()
+        Stats.StoryFarm.DoneNotified = false
+    end)
+    addActionButton(pCombat, "🔄 Reset Skipped Story 3★ Stages", UI.Theme.CardHover, function()
+        Helpers.ResetStory3StarSkipped(false)
     end)
     addToggle(pCombat, "Auto Raid", "เปิดระบบลง Raid อัตโนมัติ (ตามระดับและบอสที่เลือก)", "AutoRaid", function(on)
         local wantAuto = on and (not Helpers.IsMultiRaidBoss()) or false
