@@ -5198,19 +5198,22 @@ local function main()
 				Loops.PvpState.inMatch = true
 				Loops.PvpState.phase = "ban"
 				if not (Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
-				if os.clock() - Loops.PvpState.lastBanAt < 1.0 then return end
+				if os.clock() - Loops.PvpState.lastBanAt < 0.6 then return end
 				Loops.PvpState.lastBanAt = os.clock()
 				task.spawn(function()
-					task.wait(0.15)
+					task.wait(0.05)
 					if not (Core._alive and Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
 					local pvpReq = Net.Remote("PvpRequest")
 					if not (pvpReq and pvpReq:IsA("RemoteFunction")) then return end
-					for _, banName in ipairs(Helpers.PvpBanPriority) do
-						local ok, res = Net.Invoke(pvpReq, "Ban", banName)
-						if ok and res ~= false then
-							logAction("PVP", "Auto Ban: " .. banName, true)
-							return
+					for attempt = 1, 2 do
+						for _, banName in ipairs(Helpers.PvpBanPriority) do
+							local ok, res = Net.Invoke(pvpReq, "Ban", banName)
+							if ok and res ~= false then
+								logAction("PVP", "Auto Ban: " .. banName, true)
+								return
+							end
 						end
+						if attempt == 1 then task.wait(0.3) end
 					end
 				end)
 			elseif t == "pick" then
@@ -5219,12 +5222,12 @@ local function main()
 				if payload.bannedMine then Loops.PvpState.banned[tostring(payload.bannedMine)] = true end
 				if payload.bannedTheirs then Loops.PvpState.banned[tostring(payload.bannedTheirs)] = true end
 				if not (Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
-				if os.clock() - Loops.PvpState.lastPickAt < 1.0 then return end
+				if os.clock() - Loops.PvpState.lastPickAt < 0.6 then return end
 				Loops.PvpState.lastPickAt = os.clock()
 				local roster = payload.roster
 				local roundNum = tonumber(payload.round) or 1
 				task.spawn(function()
-					task.wait(0.15)
+					task.wait(0.05)
 					if not (Core._alive and Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
 					local pvpReq = Net.Remote("PvpRequest")
 					if not (pvpReq and pvpReq:IsA("RemoteFunction")) then return end
@@ -5233,11 +5236,17 @@ local function main()
 						logAction("PVP", "ไม่พบตัวเมต้าในคลังสำหรับ Pick รอบ " .. tostring(roundNum), false)
 						return
 					end
-					local ok, res, err = Net.Invoke(pvpReq, "Pick", ids)
-					if ok and res ~= false then
-						logAction("PVP", string.format("Auto Pick รอบ %d: %s (%d ตัว | Cost %d)", roundNum, label, #ids, cost), true)
-					else
-						logAction("PVP", "Auto Pick ไม่สำเร็จ: " .. tostring(err or res), false)
+					for attempt = 1, 2 do
+						local ok, res, err = Net.Invoke(pvpReq, "Pick", ids)
+						if ok and res ~= false then
+							logAction("PVP", string.format("Auto Pick รอบ %d: %s (%d ตัว | Cost %d)", roundNum, label, #ids, cost), true)
+							return
+						end
+						if attempt == 1 then
+							task.wait(0.35)
+						else
+							logAction("PVP", "Auto Pick ไม่สำเร็จ: " .. tostring(err or res), false)
+						end
 					end
 				end)
 			elseif t == "round" then
@@ -5344,12 +5353,63 @@ local function main()
 		local pg = LocalPlayer:FindFirstChild("PlayerGui")
 		local pvpGui = pg and pg:FindFirstChild("Pvp")
 
-		-- Fast-click post-match summary / Reveal / RankUp overlays (runs every 0.5s, skips 1.2s remote cooldown)
+		-- Fast-click post-match summary / Reveal / RankUp overlays (runs every 0.25s, skips remote cooldown)
 		if Loops.ClickPostMatchUi(pg) then
 			return
 		end
 
-		if os.clock() - Loops.lastPvpAt < 1.2 then return end
+		-- Fast non-blocking Ban / Pick / Lock-In sync when Edit screen is visible (no 1.0s delay)
+		if Core.Flags.AutoPvpDraft and pvpGui then
+			local editFrame = pvpGui:FindFirstChild("Edit")
+			if editFrame and editFrame:IsA("GuiObject") and editFrame.Visible then
+				local footer = editFrame:FindFirstChild("Footer")
+				local readyBtn = footer and footer:FindFirstChild("Ready")
+				local readyTitle = readyBtn and readyBtn:FindFirstChild("Title")
+				local titleText = (readyTitle and readyTitle:IsA("TextLabel")) and readyTitle.Text:upper() or ""
+				local bar = editFrame:FindFirstChild("Title_Bar")
+				local barTitle = bar and bar:FindFirstChild("Title")
+				local headerText = (barTitle and barTitle:IsA("TextLabel")) and barTitle.Text:upper() or ""
+				if not titleText:find("WAITING", 1, true) then
+					local nowDraft = os.clock()
+					if headerText:find("BAN", 1, true) and (nowDraft - Loops.PvpState.lastBanAt) >= 0.65 then
+						Loops.PvpState.lastBanAt = nowDraft
+						task.spawn(function()
+							local pvpReq = Net.Remote("PvpRequest")
+							if not (pvpReq and pvpReq:IsA("RemoteFunction")) then return end
+							for _, banName in ipairs(Helpers.PvpBanPriority) do
+								local ok, res = Net.Invoke(pvpReq, "Ban", banName)
+								if ok and res ~= false then
+									logAction("PVP", "Auto Ban (Fast): " .. banName, true)
+									return
+								end
+							end
+						end)
+						return
+					elseif (headerText:find("PICK", 1, true) or titleText:find("LOCK", 1, true)) and (nowDraft - Loops.PvpState.lastPickAt) >= 0.65 then
+						Loops.PvpState.lastPickAt = nowDraft
+						task.spawn(function()
+							local pvpReq = Net.Remote("PvpRequest")
+							if pvpReq and pvpReq:IsA("RemoteFunction") then
+								local ids, label, cost = Helpers.BuildPvpMetaPick(nil, Loops.PvpState.banned)
+								if #ids > 0 then
+									local ok, res = Net.Invoke(pvpReq, "Pick", ids)
+									if ok and res ~= false then
+										logAction("PVP", string.format("Auto Pick (Fast): %s (%d ตัว | Cost %d)", label, #ids, cost), true)
+										return
+									end
+								end
+							end
+							if firesignal and readyBtn and readyBtn:IsA("GuiButton") then
+								pcall(firesignal, readyBtn.Activated)
+							end
+						end)
+						return
+					end
+				end
+			end
+		end
+
+		if os.clock() - Loops.lastPvpAt < 1.0 then return end
 		local bk = tostring(LocalPlayer:GetAttribute("BattleKind") or "")
 		local pvpMatchAttr = LocalPlayer:GetAttribute("PvpMatch")
 		local inPvpMatchAttr = pvpMatchAttr ~= nil and pvpMatchAttr ~= false and pvpMatchAttr ~= ""
@@ -5401,45 +5461,7 @@ local function main()
 			return
 		end
 
-		-- Auto-catch if already on BAN PHASE / TEAM PICK screen (e.g. toggled ON mid-draft)
-		if Core.Flags.AutoPvpDraft and pvpGui then
-			local editFrame = pvpGui:FindFirstChild("Edit")
-			if editFrame and editFrame:IsA("GuiObject") and editFrame.Visible then
-				local footer = editFrame:FindFirstChild("Footer")
-				local readyBtn = footer and footer:FindFirstChild("Ready")
-				local readyTitle = readyBtn and readyBtn:FindFirstChild("Title")
-				local titleText = (readyTitle and readyTitle:IsA("TextLabel")) and readyTitle.Text:upper() or ""
-				local bar = editFrame:FindFirstChild("Title_Bar")
-				local barTitle = bar and bar:FindFirstChild("Title")
-				local headerText = (barTitle and barTitle:IsA("TextLabel")) and barTitle.Text:upper() or ""
-				if not titleText:find("WAITING", 1, true) then
-					local pvpReq = Net.Remote("PvpRequest")
-					if pvpReq and pvpReq:IsA("RemoteFunction") then
-						if headerText:find("BAN", 1, true) and (os.clock() - Loops.PvpState.lastBanAt) >= 2.0 then
-							Loops.PvpState.lastBanAt = os.clock()
-							for _, banName in ipairs(Helpers.PvpBanPriority) do
-								local ok, res = Net.Invoke(pvpReq, "Ban", banName)
-								if ok and res ~= false then
-									logAction("PVP", "Auto Ban (Sync): " .. banName, true)
-									break
-								end
-							end
-							return
-						elseif headerText:find("PICK", 1, true) and (os.clock() - Loops.PvpState.lastPickAt) >= 2.0 then
-							Loops.PvpState.lastPickAt = os.clock()
-							local ids, label, cost = Helpers.BuildPvpMetaPick(nil, Loops.PvpState.banned)
-							if #ids > 0 then
-								local ok, res = Net.Invoke(pvpReq, "Pick", ids)
-								if ok and res ~= false then
-									logAction("PVP", string.format("Auto Pick (Sync): %s (%d ตัว | Cost %d)", label, #ids, cost), true)
-								end
-							end
-							return
-						end
-					end
-				end
-			end
-		end
+		-- (Edit screen Ban/Pick already handled above before cooldown)
 
 		-- Self-healing watchdog for UGPhone high-latency / dropped packets
 		local nowTick = os.clock()
@@ -5548,7 +5570,7 @@ local function main()
 		Loops.BindPvpEvents()
 		if Core.Flags.AutoPvp then
 			Loops.lastPvpAt = 0
-			Core:Loop("AutoPvp", "AutoPvp", 0.5, Loops.AutoPvpTick)
+			Core:Loop("AutoPvp", "AutoPvp", 0.25, Loops.AutoPvpTick)
 		end
 	end
 
