@@ -4987,12 +4987,12 @@ local function main()
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (64/100 | +16.2% Bonus | Eff 225.4K): Vigito Shield/Dmg + Knight King + Joy Boy + Blossom + Bird Guy
-		{ name = "Team 1 (Vigito 64/100 +16.2%)", units = { "Vigito", "Knight King (Excalibur)", "Joy Boy", "Blossom", "Bird Guy" } },
-		-- Team 2 (64/100 | +16.2% Bonus | Eff 225.4K): Chainsaw Anti-Heal + Knight King + Lamillion + Joy Boy + Bird Guy
-		{ name = "Team 2 (Chainsaw 64/100 +16.2%)", units = { "Chainsaw Devil", "Knight King (Excalibur)", "Lamillion", "Joy Boy", "Bird Guy" } },
-		-- Team 3 (49/100 | +22.95% Bonus | Eff 233.6K): 4 Bloodmoon + Bird Guy (100% Ban-Proof)
-		{ name = "Team 3 (Bloodmoon 49/100 +22.95%)", units = { "Knight King (Excalibur)", "Lamillion", "Joy Boy", "Blossom", "Bird Guy" } },
+		-- Team 1 (79/100 | +9.45% Bonus | Eff 216.7K): Vigito + Chainsaw Devil (replaces Blossom) + Knight King + Joy Boy + Bird Guy
+		{ name = "Team 1 (Vigito + Chainsaw 79/100)", units = { "Vigito", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy", "Bird Guy" } },
+		-- Team 2 (64/100 | +16.2% Bonus | Eff 225.4K): Backup when Vigito is banned (Chainsaw + Blossom)
+		{ name = "Team 2 (Chainsaw + Blossom 64/100)", units = { "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy", "Blossom", "Bird Guy" } },
+		-- Team 3 (64/100 | +16.2% Bonus | Eff 225.4K): Backup when Knight King or Vigito is banned (Chainsaw + Lamillion)
+		{ name = "Team 3 (Chainsaw + Lamillion 64/100)", units = { "Chainsaw Devil", "Lamillion", "Joy Boy", "Blossom", "Bird Guy" } },
 	}
 
 	Helpers.PvpRoleBackups = {
