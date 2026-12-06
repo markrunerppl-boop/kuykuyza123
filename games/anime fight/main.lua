@@ -4976,6 +4976,7 @@ local function main()
 	}
 
 	Helpers.PvpBanPriority = {
+		"Vigito",
 		"Mugetsu",
 		"DIO",
 		"White Beard",
