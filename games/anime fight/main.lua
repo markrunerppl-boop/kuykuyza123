@@ -4987,35 +4987,34 @@ local function main()
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (94/100): Top-1 Shield + Execute Meta
-		{ name = "Team 1 (Vigito + Gilgamesh)", units = { "Salter", "Gilgamesh", "Vigito", "Joy Boy", "Bird Guy" } },
-		-- Team 2 (94/100): Backup when Vigito is banned (Anti-Heal Meta)
-		{ name = "Team 2 (Chainsaw Backup)", units = { "Salter", "Gilgamesh", "Chainsaw Devil", "Joy Boy", "Bird Guy" } },
-		-- Team 3 (94/100): Backup when Gilgamesh or Chainsaw is banned (Anti-Caster Meta)
-		{ name = "Team 3 (Asta + Vigito Backup)", units = { "Salter", "Vigito", "Asta", "Joy Boy", "Bird Guy" } },
+		-- Team 1 (64/100 | +16.2% Bonus | Eff 225.4K): Vigito Shield/Dmg + Knight King + Joy Boy + Blossom + Bird Guy
+		{ name = "Team 1 (Vigito 64/100 +16.2%)", units = { "Vigito", "Knight King (Excalibur)", "Joy Boy", "Blossom", "Bird Guy" } },
+		-- Team 2 (64/100 | +16.2% Bonus | Eff 225.4K): Chainsaw Anti-Heal + Knight King + Lamillion + Joy Boy + Bird Guy
+		{ name = "Team 2 (Chainsaw 64/100 +16.2%)", units = { "Chainsaw Devil", "Knight King (Excalibur)", "Lamillion", "Joy Boy", "Bird Guy" } },
+		-- Team 3 (49/100 | +22.95% Bonus | Eff 233.6K): 4 Bloodmoon + Bird Guy (100% Ban-Proof)
+		{ name = "Team 3 (Bloodmoon 49/100 +22.95%)", units = { "Knight King (Excalibur)", "Lamillion", "Joy Boy", "Blossom", "Bird Guy" } },
 	}
 
 	Helpers.PvpRoleBackups = {
-		Tank = { "Salter", "Knight King (Excalibur)", "Lamillion", "Ant Awakened", "Cel (Perfect)" },
+		Tank = { "Knight King (Excalibur)", "Lamillion", "Ant Awakened", "Cel (Perfect)", "Salter" },
 		Healer = { "Bird Guy", "Noruto (Six Paths)", "Tsunade" },
 		Carry = {
 			"Vigito",
-			"Gilgamesh",
 			"Chainsaw Devil",
+			"Joy Boy",
+			"Blossom",
+			"Gilgamesh",
 			"Mugetsu",
 			"White Beard",
 			"Sin of Pride",
 			"Asta",
-			"Joy Boy",
-			"Blossom",
-			"Resurreccion",
-			"Adult Gon",
-			"Frost Captain (Bankai)",
 			"Gujo",
 			"GreyBeard",
 			"Celeste",
 			"King Crimsen",
 			"Lelouche",
+			"Resurreccion",
+			"Adult Gon",
 		},
 	}
 
