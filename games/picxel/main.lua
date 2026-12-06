@@ -124,6 +124,7 @@ local Stats = {
         inStory = false,
         storyStage = 0,
         storyWave = 0,
+        inWorldBoss = false,
     },
     LiveMap = {
         FeaturedMythic = "N/A",
@@ -132,6 +133,12 @@ local Stats = {
         ThemedEnds = 0,
         UpdateStart = 0,
         WorldBossUp = false,
+        WorldBossDead = false,
+        WorldBossMine = 0,
+        WorldBossBags = 0,
+        WorldBossPlace = nil,
+        WorldBossEpoch = 0,
+        WorldBossViewAt = 0,
         WorldBossName = "WORLD BOSS",
         DungeonActs = 4,
         MaxSpeed = 2,
@@ -179,6 +186,7 @@ local Config = {
         RaidBosses = {},
         AutoBossRush = false,
         AutoWorldBoss = false,
+        WorldBossTargetDmg = 0, -- 0 = unlimited | 500000..250000000
         AutoSecretFight = false,
         AutoDungeonSolo = false,
         DungeonAct = 1,
@@ -439,10 +447,23 @@ function GameData.Refresh()
 
     if GameData.Shared.WorldBoss then
         Stats.LiveMap.WorldBossName = tostring(GameData.Shared.WorldBoss.Name or "WORLD BOSS")
+        local nowTs = os.time()
+        if GameData.Shared.Tavern and type(GameData.Shared.Tavern.Now) == "function" then
+            local okNow, srvNow = pcall(GameData.Shared.Tavern.Now)
+            if okNow and tonumber(srvNow) then
+                nowTs = tonumber(srvNow)
+            end
+        end
         if type(GameData.Shared.WorldBoss.Up) == "function" then
-            local okUp, isUp = pcall(GameData.Shared.WorldBoss.Up)
+            local okUp, isUp = pcall(GameData.Shared.WorldBoss.Up, nowTs)
             if okUp then
                 Stats.LiveMap.WorldBossUp = isUp == true
+            end
+        end
+        if type(GameData.Shared.WorldBoss.Epoch) == "function" then
+            local okEp, curEp = pcall(GameData.Shared.WorldBoss.Epoch, nowTs)
+            if okEp and tonumber(curEp) then
+                Stats.LiveMap.WorldBossEpoch = tonumber(curEp)
             end
         end
     end
@@ -593,7 +614,81 @@ function Helpers.IsInRaid()
     return false
 end
 
+function Helpers.GetServerNow()
+    if GameData.Shared.Tavern and type(GameData.Shared.Tavern.Now) == "function" then
+        local okNow, srvNow = pcall(GameData.Shared.Tavern.Now)
+        if okNow and tonumber(srvNow) then
+            return tonumber(srvNow)
+        end
+    end
+    return os.time()
+end
+
+function Helpers.RefreshWorldBossState(forceView)
+    local wbMod = GameData.Shared.WorldBoss
+    local nowTs = Helpers.GetServerNow()
+    local wbUp = false
+
+    if wbMod and type(wbMod.Up) == "function" then
+        local okUp, resUp = pcall(wbMod.Up, nowTs)
+        if okUp then
+            wbUp = resUp == true
+        end
+    end
+    Stats.LiveMap.WorldBossUp = wbUp
+
+    if wbMod and type(wbMod.Epoch) == "function" then
+        local okEp, curEp = pcall(wbMod.Epoch, nowTs)
+        if okEp and tonumber(curEp) and tonumber(curEp) ~= Stats.LiveMap.WorldBossEpoch then
+            Stats.LiveMap.WorldBossEpoch = tonumber(curEp)
+            Stats.LiveMap.WorldBossDead = false
+            Stats.LiveMap.WorldBossMine = 0
+            Stats.LiveMap.WorldBossBags = 0
+            Stats.LiveMap.WorldBossPlace = nil
+            Stats.LiveMap.WorldBossViewAt = 0
+        end
+    end
+
+    local shouldView = forceView == true or (wbUp and (os.clock() - (Stats.LiveMap.WorldBossViewAt or 0) >= 15))
+    if shouldView then
+        Stats.LiveMap.WorldBossViewAt = os.clock()
+        local okView, resView = Net.Invoke("WorldBoss", 3.5, "view")
+        if okView and type(resView) == "table" and resView.ok then
+            Stats.LiveMap.WorldBossDead = resView.dead == true
+            local mineDmg = tonumber(resView.mine) or 0
+            Stats.LiveMap.WorldBossMine = mineDmg
+            Stats.LiveMap.WorldBossPlace = tonumber(resView.place)
+            if tonumber(resView.e) then
+                Stats.LiveMap.WorldBossEpoch = tonumber(resView.e)
+            end
+            if wbMod and type(wbMod.BagsFor) == "function" then
+                local okBags, bags = pcall(wbMod.BagsFor, mineDmg)
+                if okBags and tonumber(bags) then
+                    Stats.LiveMap.WorldBossBags = tonumber(bags)
+                end
+            end
+            notifyStateChanged()
+        end
+    end
+
+    return wbUp, Stats.LiveMap.WorldBossDead
+end
+
+function Helpers.GetWorldBossTargetOptions()
+    return {
+        { value = 0, label = "Unlimited (ตีซ้ำตลอด)" },
+        { value = 500000, label = "500K (1 Bag)" },
+        { value = 5000000, label = "5M (2 Bags)" },
+        { value = 25000000, label = "25M (3 Bags)" },
+        { value = 100000000, label = "100M (4 Bags)" },
+        { value = 250000000, label = "250M (5 Bags)" },
+    }
+end
+
 function Helpers.IsInSpecialMode()
+    if Stats.BattleState.inWorldBoss then
+        return true
+    end
     if Helpers.IsInStory() or Helpers.IsInRaid() then
         return true
     end
@@ -785,6 +880,17 @@ local function bindRealtimeListeners()
                 Stats.BattleState.boss = payload.boss == true
                 Stats.BattleState.foes = Helpers.CountKeys(payload.foes)
                 Stats.BattleState.team = Helpers.CountKeys(payload.team)
+                local wbKey = (GameData.Shared.WorldBoss and GameData.Shared.WorldBoss.Key) or "wb_devil"
+                local hasWbFoe = false
+                if type(payload.foes) == "table" then
+                    for _, foe in pairs(payload.foes) do
+                        if type(foe) == "table" and foe.key == wbKey then
+                            hasWbFoe = true
+                            break
+                        end
+                    end
+                end
+                Stats.BattleState.inWorldBoss = hasWbFoe
                 if type(payload.story) == "table" then
                     Stats.BattleState.inStory = true
                     Stats.BattleState.storyStage = tonumber(payload.story.stage) or 0
@@ -801,6 +907,27 @@ local function bindRealtimeListeners()
                     Stats.BattleState.storyStage = tonumber(payload.story.stage) or Stats.BattleState.storyStage
                     Stats.BattleState.storyWave = tonumber(payload.story.wave) or Stats.BattleState.storyWave
                 end
+            elseif kind == "worldboss" and type(payload) == "table" then
+                if payload.fell then
+                    Stats.LiveMap.WorldBossDead = true
+                    Stats.BattleState.inWorldBoss = false
+                    logAction("WBOSS", "World Boss defeated!")
+                elseif payload.spawn then
+                    Stats.LiveMap.WorldBossUp = true
+                    Stats.LiveMap.WorldBossDead = false
+                    Stats.LiveMap.WorldBossMine = 0
+                    Stats.LiveMap.WorldBossBags = 0
+                    logAction("WBOSS", "World Boss appeared!")
+                elseif payload.left then
+                    Stats.LiveMap.WorldBossUp = false
+                    Stats.BattleState.inWorldBoss = false
+                    logAction("WBOSS", "World Boss left")
+                end
+                if type(payload.paid) == "table" then
+                    local earned = tonumber(payload.paid.bags) or 0
+                    logAction("WBOSS", string.format("Reward: %d Loot Bags (Place #%s)", earned, tostring(payload.paid.place or "-")))
+                end
+                notifyStateChanged()
             elseif kind == "storyend" or kind == "story_end" then
                 Stats.BattleState.inStory = false
             end
@@ -1018,20 +1145,26 @@ function Loops.StartAll()
     task.spawn(function()
         while Core.IsAlive() do
             if Config.State.AutoWorldBoss then
-                local wbUp = true
-                if GameData.Shared.WorldBoss and type(GameData.Shared.WorldBoss.Up) == "function" then
-                    local okUp, resUp = pcall(GameData.Shared.WorldBoss.Up)
-                    if okUp then
-                        wbUp = resUp == true
-                        Stats.LiveMap.WorldBossUp = wbUp
-                    end
-                end
-                if wbUp then
+                local wbUp, wbDead = Helpers.RefreshWorldBossState(false)
+                local targetDmg = tonumber(Config.State.WorldBossTargetDmg) or 0
+                local curMine = tonumber(Stats.LiveMap.WorldBossMine) or 0
+                local reachedGoal = targetDmg > 0 and curMine >= targetDmg
+
+                if wbUp and not wbDead and not reachedGoal and not Stats.BattleState.inWorldBoss then
                     local okWb, resWb = Net.Invoke("WorldBoss", 3.5, "fight")
-                    if okWb and type(resWb) == "table" and resWb.ok then
-                        Stats.Counters.Fights += 1
-                        logAction("WBOSS", "Joined World Boss fight")
-                        notifyStateChanged()
+                    if okWb and type(resWb) == "table" then
+                        if resWb.ok then
+                            Stats.BattleState.inWorldBoss = true
+                            Stats.Counters.Fights += 1
+                            logAction("WBOSS", string.format("Joined World Boss (Dmg: %s | Bags: %d)", Helpers.FormatNumber(curMine), Stats.LiveMap.WorldBossBags or 0))
+                            notifyStateChanged()
+                        elseif resWb.msg then
+                            local lowMsg = string.lower(tostring(resWb.msg))
+                            if string.find(lowMsg, "fell", 1, true) or string.find(lowMsg, "dead", 1, true) or string.find(lowMsg, "defeat", 1, true) then
+                                Stats.LiveMap.WorldBossDead = true
+                                notifyStateChanged()
+                            end
+                        end
                     end
                 end
             end
@@ -2143,7 +2276,10 @@ function UI.Build()
         local mythic = tostring(Stats.LiveMap.FeaturedMythic)
         local nextM = tostring(Stats.LiveMap.FeaturedNext)
         local endsIn = Helpers.FormatCountdown(Stats.LiveMap.FeaturedEnds)
-        local wbTxt = Stats.LiveMap.WorldBossUp and "UP" or "WAIT"
+        local wbStatus = Stats.LiveMap.WorldBossDead and "DEFEATED" or (Stats.LiveMap.WorldBossUp and "UP" or "WAIT")
+        local wbTxt = (Stats.LiveMap.WorldBossMine or 0) > 0
+            and string.format("%s (%s / %dB)", wbStatus, Helpers.FormatNumber(Stats.LiveMap.WorldBossMine), Stats.LiveMap.WorldBossBags or 0)
+            or wbStatus
 
         statusLbl.Text = string.format(
             "Lv: %s | Power: %s | Gems: %s | Ore: %s\nWave: %d (%s) | Speed: %sx | Foes: %d\nBanner: %s -> %s (%s)\nWorldBoss: %s | Config: %s | Claims: %d",
@@ -2216,7 +2352,14 @@ function UI.Build()
     end)
 
     addSectionHeader(pCombat, "ACTIVE BOSS & DUNGEON WORKERS")
-    addToggle(pCombat, "Auto World Boss", "เข้าร่วม World Boss ทันทีเมื่อบอสเกิด", "AutoWorldBoss")
+    addToggle(pCombat, "Auto World Boss", "เข้าร่วม World Boss อัตโนมัติเมื่อบอสเกิด (ลงซ้ำสะสมดาเมจ)", "AutoWorldBoss", function(on)
+        if on then
+            task.spawn(function()
+                Helpers.RefreshWorldBossState(true)
+            end)
+        end
+    end)
+    addDropdown(pCombat, "World Boss Target", "WorldBossTargetDmg", Helpers.GetWorldBossTargetOptions)
     addToggle(pCombat, "Auto Secret Fight", "เข้าต่อสู้ Secret Fight อัตโนมัติ", "AutoSecretFight")
     addToggle(pCombat, "Auto Dungeon Solo", "ลง Dungeon โซโล่ตาม Act ที่เลือก", "AutoDungeonSolo")
     addToggle(pCombat, "Auto Dungeon Pick", "เลือก Draft / Boon ใน Dungeon อัตโนมัติ", "AutoDungeonPick")

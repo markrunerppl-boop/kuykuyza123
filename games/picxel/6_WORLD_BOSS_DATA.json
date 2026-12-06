@@ -1,0 +1,85 @@
+{
+  "boss": {
+    "key": "wb_devil",
+    "name": "ABYSSAL DEVIL",
+    "element": "dark",
+    "weakness": "light (2x)",
+    "hp": 35000000000,
+    "remote": "ReplicatedStorage.Remotes.WorldBoss (RemoteFunction)",
+    "actions": {
+      "view": "InvokeServer('view') -> { ok, dead, hp, max, mine, place, top, e }",
+      "fight": "InvokeServer('fight') -> { ok, msg, paid }",
+      "quit": "InvokeServer('quit')"
+    }
+  },
+  "schedule": {
+    "everySeconds": 21600,
+    "staySeconds": 3600,
+    "limitPerFightSeconds": 300,
+    "epochStep": 2,
+    "notes": "Spawns every 6 hours, stays for 1 hour. Damage accumulates across multiple fights in the same epoch."
+  },
+  "combatMechanics": {
+    "hitEverySeconds": 2.5,
+    "hitShareBase": 0.04,
+    "rampEverySeconds": 10,
+    "rampMultiplier": 2,
+    "special": {
+      "name": "ABYSSAL SUN",
+      "firstSeconds": 15,
+      "everySeconds": 20,
+      "chargeSeconds": 1.6,
+      "fallSeconds": 0.5,
+      "share": 0.3,
+      "status": "burn",
+      "durationSeconds": 6
+    },
+    "bossDefSpecial": {
+      "id": "gv_verdict",
+      "name": "Endless Night",
+      "busy": 3
+    }
+  },
+  "rewards": {
+    "bagThresholds": [
+      { "bags": 1, "damage": 500000, "short": "500K" },
+      { "bags": 2, "damage": 5000000, "short": "5M" },
+      { "bags": 3, "damage": 25000000, "short": "25M" },
+      { "bags": 4, "damage": 100000000, "short": "100M" },
+      { "bags": 5, "damage": 250000000, "short": "250M" }
+    ],
+    "topPlacesBonus": {
+      "maxRank": 10,
+      "rank1": 5,
+      "rank2": 4,
+      "rank3": 3,
+      "rank4To10": 2
+    },
+    "escapedPenaltyMultiplier": 0.5,
+    "escapedMinBagsIfEarned": 1,
+    "bagLoot": {
+      "gems": 5000,
+      "ore": 500,
+      "crestTokens": 20,
+      "equipPiece": 1
+    },
+    "equipRarityOdds": {
+      "legendary4": 0.9979,
+      "mythic5": 0.002,
+      "secret7": 0.0001
+    },
+    "equipPool": {
+      "legendary4": [
+        { "id": "eq_wb_crown", "name": "Abyssal Crown" },
+        { "id": "eq_wb_pendant", "name": "Devil's Pendant" }
+      ],
+      "mythic5": [
+        { "id": "eq_wb_revolver", "name": "Hellmouth Revolver" }
+      ],
+      "secret7": [
+        { "id": "eq_wb_breaker", "name": "Devilbreaker" },
+        { "id": "eq_wb_carapace", "name": "Abyssal Carapace" }
+      ]
+    }
+  }
+}
