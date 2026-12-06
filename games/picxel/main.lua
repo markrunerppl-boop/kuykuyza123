@@ -207,6 +207,10 @@ local Config = {
         AutoTokenShopArena = false,
         AutoRoll = false,
         RollCount = 10, -- 1 | 10 | 50
+        AutoPostRollSetup = true,
+        AutoCrestLegend = false,
+        CrestMinRarity = 3, -- 3=Legendary | 4=Mythic | 5=Secret
+        LockedCrestUnits = {},
         AutoHatchPet = false,
         PetEggMode = "normal", -- "normal" | "beast"
         AutoSellExtraPets = false,
@@ -420,6 +424,9 @@ function GameData.Refresh()
     GameData.Shared.Ramen = safeRequire(sharedFolder, "Ramen")
     GameData.Shared.Meta = safeRequire(sharedFolder, "Meta")
     GameData.Shared.Guild = safeRequire(sharedFolder, "Guild")
+    GameData.Shared.Equip = safeRequire(sharedFolder, "Equip")
+    GameData.Shared.Balance = safeRequire(sharedFolder, "Balance")
+    GameData.Shared.Crests = safeRequire(sharedFolder, "Crests")
 
     GameData.Client.UI = safeRequire(clientFolder, "UI")
     GameData.Client.PetsUI = safeRequire(clientFolder, "PetsUI")
@@ -1028,6 +1035,494 @@ function Helpers.RedeemKnownCodes()
     end)
 end
 
+-- ============================================================================
+-- 6B. AUTO BEST TEAM, BEST GEAR, MAX LEVEL & LEGENDARY+ CREST LOCK (24/7)
+-- ============================================================================
+Helpers._postRollBusy = false
+Helpers._crestSkipSyncedRarity = nil
+
+function Helpers.GetCrestRarityOptions()
+    return {
+        { value = 3, label = "3. Legendary+" },
+        { value = 4, label = "4. Mythic+" },
+        { value = 5, label = "5. Secret Only" },
+    }
+end
+
+function Helpers.EquipBestTeam()
+    local pdata = Helpers.GetLivePlayerData()
+    if type(pdata.owned) ~= "table" then
+        return false, 0
+    end
+
+    local defs = GameData.Shared.Defs
+    local meta = GameData.Shared.Meta
+    local teamSize = (defs and tonumber(defs.TeamSize)) or 4
+    local candidates = {}
+
+    for charKey, starsVal in pairs(pdata.owned) do
+        if type(charKey) == "string" and starsVal ~= nil then
+            local powerScore = 0
+            if meta and type(meta.FighterStats) == "function" and type(meta.Power) == "function" then
+                local okSt, fStats = pcall(meta.FighterStats, pdata, charKey)
+                if okSt and type(fStats) == "table" then
+                    local okPw, pw = pcall(meta.Power, fStats)
+                    if okPw and tonumber(pw) then
+                        powerScore = tonumber(pw)
+                    end
+                end
+            end
+            if powerScore <= 0 then
+                local rar = 1
+                if defs and type(defs.RarityOf) == "function" then
+                    local okR, rVal = pcall(defs.RarityOf, charKey)
+                    if okR and tonumber(rVal) then
+                        rar = tonumber(rVal)
+                    end
+                end
+                local lv = (type(pdata.lv) == "table" and tonumber(pdata.lv[charKey])) or 1
+                powerScore = (rar * 1000000) + ((tonumber(starsVal) or 0) * 10000) + lv
+            end
+            table.insert(candidates, { key = charKey, score = powerScore })
+        end
+    end
+
+    if #candidates == 0 then
+        return false, 0
+    end
+
+    table.sort(candidates, function(a, b)
+        if a.score ~= b.score then
+            return a.score > b.score
+        end
+        return a.key < b.key
+    end)
+
+    local bestTeam = {}
+    for i = 1, math.min(teamSize, #candidates) do
+        table.insert(bestTeam, candidates[i].key)
+    end
+
+    local curTeam = type(pdata.team) == "table" and pdata.team or {}
+    local changed = (#curTeam ~= #bestTeam)
+    if not changed then
+        for i = 1, #bestTeam do
+            if curTeam[i] ~= bestTeam[i] then
+                changed = true
+                break
+            end
+        end
+    end
+
+    if changed then
+        local okFire = Net.Fire("SetTeam", bestTeam)
+        if okFire then
+            pdata.team = table.clone(bestTeam)
+            Stats.PlayerData.team = table.clone(bestTeam)
+            logAction("TEAM", "Equipped Best Team: " .. table.concat(bestTeam, ", "))
+            notifyStateChanged()
+            return true, #bestTeam
+        end
+        return false, 0
+    end
+
+    logAction("TEAM", "Best Team already equipped (" .. table.concat(bestTeam, ", ") .. ")")
+    return false, #bestTeam
+end
+
+function Helpers.EquipBestGear()
+    local pdata = Helpers.GetLivePlayerData()
+    local team = type(pdata.team) == "table" and pdata.team or {}
+    local gearMap = type(pdata.gear) == "table" and pdata.gear or {}
+    if #team == 0 or next(gearMap) == nil then
+        return 0
+    end
+
+    local meta = GameData.Shared.Meta
+    local equipMod = GameData.Shared.Equip
+    local gearSlots = (meta and tonumber(meta.GearSlots)) or 2
+
+    local rankedGear = {}
+    for gearId, g in pairs(gearMap) do
+        if type(gearId) == "string" and type(g) == "table" then
+            local rarity = tonumber(g.r) or 1
+            local level = tonumber(g.l) or 0
+            local statSum = 0
+            if type(g.s) == "table" then
+                for _, sv in pairs(g.s) do
+                    if type(sv) == "number" then
+                        statSum += sv
+                    end
+                end
+            elseif equipMod and type(equipMod.Stats) == "function" then
+                local okS, st = pcall(equipMod.Stats, g)
+                if okS and type(st) == "table" then
+                    for _, sv in pairs(st) do
+                        if type(sv) == "number" then
+                            statSum += sv
+                        end
+                    end
+                end
+            end
+
+            local gName = tostring(g.t or gearId)
+            if meta and type(meta.GearName) == "function" then
+                local okN, nm = pcall(meta.GearName, g)
+                if okN and type(nm) == "string" and nm ~= "" then
+                    gName = nm
+                end
+            end
+
+            local score = (rarity * 10000000) + (level * 100000) + math.floor(statSum * 1000)
+            table.insert(rankedGear, {
+                id = gearId,
+                name = gName,
+                score = score,
+            })
+        end
+    end
+
+    table.sort(rankedGear, function(a, b)
+        if a.score ~= b.score then
+            return a.score > b.score
+        end
+        return a.id < b.id
+    end)
+
+    local usedGear = {}
+    local assignments = {} -- { { charKey, slotIdx, gearId } }
+    for _, charKey in ipairs(team) do
+        local usedNames = {}
+        local slot = 1
+        for _, gInfo in ipairs(rankedGear) do
+            if slot > gearSlots then break end
+            if not usedGear[gInfo.id] and not usedNames[gInfo.name] then
+                usedGear[gInfo.id] = true
+                usedNames[gInfo.name] = true
+                table.insert(assignments, {
+                    charKey = charKey,
+                    slot = slot,
+                    gearId = gInfo.id,
+                })
+                slot += 1
+            end
+        end
+    end
+
+    pdata.equip = type(pdata.equip) == "table" and pdata.equip or {}
+    local equippedCount = 0
+
+    for _, plan in ipairs(assignments) do
+        if not Core.IsAlive() then break end
+        local curSlots = type(pdata.equip[plan.charKey]) == "table" and pdata.equip[plan.charKey] or {}
+        if curSlots[plan.slot] ~= plan.gearId then
+            -- Unequip from previous wearer if currently worn elsewhere
+            if meta and type(meta.Wearer) == "function" then
+                local okW, oldFighter, oldSlot = pcall(meta.Wearer, pdata, plan.gearId)
+                if okW and oldFighter and oldSlot and (oldFighter ~= plan.charKey or oldSlot ~= plan.slot) then
+                    local okUn, resUn = Net.Invoke("Gear", 4.0, "unequip", oldFighter, oldSlot)
+                    if okUn and type(resUn) == "table" and resUn.ok then
+                        if type(pdata.equip[oldFighter]) == "table" then
+                            pdata.equip[oldFighter][oldSlot] = nil
+                        end
+                    end
+                    task.wait(0.18)
+                end
+            end
+
+            local okEq, resEq = Net.Invoke("Gear", 4.0, "equip", plan.charKey, plan.slot, plan.gearId)
+            if okEq and type(resEq) == "table" and resEq.ok then
+                pdata.equip[plan.charKey] = pdata.equip[plan.charKey] or {}
+                pdata.equip[plan.charKey][plan.slot] = plan.gearId
+                equippedCount += 1
+            end
+            task.wait(0.22)
+        end
+    end
+
+    if equippedCount > 0 then
+        logAction("GEAR", "Equipped " .. tostring(equippedCount) .. " best gear piece(s) on team")
+        notifyStateChanged()
+    else
+        logAction("GEAR", "Best gear already equipped on team")
+    end
+    return equippedCount
+end
+
+function Helpers.MaxLevelTeam()
+    local pdata = Helpers.GetLivePlayerData()
+    local team = type(pdata.team) == "table" and pdata.team or {}
+    if #team == 0 or type(pdata.scrolls) ~= "table" then
+        return 0
+    end
+
+    local defs = GameData.Shared.Defs
+    local bal = GameData.Shared.Balance
+    local scrollOrder = {
+        { id = "l", xp = 6000 },
+        { id = "m", xp = 1500 },
+        { id = "s", xp = 300 },
+    }
+    if bal and type(bal.Scrolls) == "table" and #bal.Scrolls > 0 then
+        scrollOrder = {}
+        for _, sc in ipairs(bal.Scrolls) do
+            if type(sc) == "table" and sc.id and tonumber(sc.xp) then
+                table.insert(scrollOrder, { id = tostring(sc.id), xp = tonumber(sc.xp) })
+            end
+        end
+        table.sort(scrollOrder, function(a, b)
+            return a.xp > b.xp
+        end)
+    end
+
+    local totalLevelsGained = 0
+    for _, charKey in ipairs(team) do
+        if not Core.IsAlive() then break end
+        local guard = 0
+        while Core.IsAlive() and guard < 25 do
+            guard += 1
+            local lv = (type(pdata.lv) == "table" and tonumber(pdata.lv[charKey])) or 1
+            local cap = (bal and tonumber(bal.MaxLevel)) or 60
+            if defs and type(defs.LevelOf) == "function" then
+                local okL, curLv, curCap = pcall(defs.LevelOf, pdata, charKey)
+                if okL and tonumber(curLv) and tonumber(curCap) then
+                    lv = tonumber(curLv)
+                    cap = tonumber(curCap)
+                end
+            end
+            if lv >= cap then break end
+
+            -- Estimate XP needed to reach cap
+            local curXp = (type(pdata.cxp) == "table" and tonumber(pdata.cxp[charKey])) or 0
+            local needXp = 0
+            if bal and type(bal.XpToNext) == "function" then
+                for lvl = lv, cap - 1 do
+                    local okX, req = pcall(bal.XpToNext, lvl)
+                    if okX and tonumber(req) then
+                        needXp += tonumber(req)
+                    end
+                end
+                needXp = math.max(1, needXp - curXp)
+            else
+                needXp = (cap - lv) * 6000
+            end
+
+            local pickedId = nil
+            local pickedQty = 0
+            for idx, sc in ipairs(scrollOrder) do
+                local have = tonumber(pdata.scrolls and pdata.scrolls[sc.id]) or 0
+                if have > 0 then
+                    local isSmallest = (idx == #scrollOrder)
+                    local exactNeed = math.floor(needXp / math.max(1, sc.xp))
+                    if exactNeed >= 1 then
+                        pickedId = sc.id
+                        pickedQty = math.min(have, exactNeed)
+                        break
+                    elseif isSmallest then
+                        pickedId = sc.id
+                        pickedQty = 1
+                        break
+                    end
+                end
+            end
+
+            -- Fallback: if remaining XP is smaller than available larger scrolls and no smaller scroll left
+            if not pickedId then
+                for i = #scrollOrder, 1, -1 do
+                    local sc = scrollOrder[i]
+                    local have = tonumber(pdata.scrolls and pdata.scrolls[sc.id]) or 0
+                    if have > 0 then
+                        pickedId = sc.id
+                        pickedQty = 1
+                        break
+                    end
+                end
+            end
+
+            if not pickedId or pickedQty <= 0 then
+                break
+            end
+
+            local okUse, resUse = Net.Invoke("Level", 4.0, "scroll", charKey, pickedId, pickedQty)
+            if okUse and type(resUse) == "table" and resUse.ok then
+                pdata.lv = type(pdata.lv) == "table" and pdata.lv or {}
+                pdata.cxp = type(pdata.cxp) == "table" and pdata.cxp or {}
+                if tonumber(resUse.lv) then
+                    pdata.lv[charKey] = tonumber(resUse.lv)
+                end
+                pdata.cxp[charKey] = (tonumber(resUse.cxp) and tonumber(resUse.cxp) > 0) and tonumber(resUse.cxp) or nil
+                if type(resUse.scrolls) == "table" then
+                    pdata.scrolls = resUse.scrolls
+                else
+                    pdata.scrolls[pickedId] = math.max(0, (tonumber(pdata.scrolls[pickedId]) or 0) - (tonumber(resUse.used) or pickedQty))
+                end
+                local gained = tonumber(resUse.levels) or 0
+                if gained > 0 then
+                    totalLevelsGained += gained
+                    logAction("LEVEL", string.format("%s -> Lv.%d/%d (+%d)", charKey, pdata.lv[charKey] or lv, cap, gained))
+                    notifyStateChanged()
+                end
+            else
+                break
+            end
+            task.wait(0.2)
+        end
+    end
+
+    if totalLevelsGained == 0 then
+        logAction("LEVEL", "Team already max level or out of XP scrolls")
+    end
+    return totalLevelsGained
+end
+
+function Helpers.RunPostRollSetup()
+    if Helpers._postRollBusy then return end
+    Helpers._postRollBusy = true
+    local okRun, errRun = pcall(function()
+        logAction("SETUP", "Starting Post-Roll Setup (Best Team -> Best Gear -> Max Lv)...")
+        Helpers.EquipBestTeam()
+        task.wait(0.4)
+        Helpers.EquipBestGear()
+        task.wait(0.4)
+        Helpers.MaxLevelTeam()
+        logAction("SETUP", "Post-Roll Setup completed!")
+        notifyStateChanged()
+    end)
+    if not okRun then
+        logAction("SETUP", "Error: " .. tostring(errRun))
+    end
+    Helpers._postRollBusy = false
+end
+
+function Helpers.SyncCrestAutoSkip(minRarity)
+    local target = math.clamp(math.floor(tonumber(minRarity) or 3), 3, 5)
+    if Helpers._crestSkipSyncedRarity == target then return end
+    Helpers._crestSkipSyncedRarity = target
+    for rIdx = 1, 4 do
+        local shouldSkip = (rIdx < target)
+        Net.Fire("Setting", "crestSkip", { rIdx, shouldSkip })
+        task.wait(0.08)
+    end
+end
+
+function Helpers.ResolvePendingCrest(pdata, minRarity)
+    local crestsMod = GameData.Shared.Crests
+    if not crestsMod or type(crestsMod.Defs) ~= "table" then return false end
+    local pending = type(pdata.crestPending) == "table" and pdata.crestPending or nil
+    if not pending or not pending.k or not pending.c then return false end
+
+    local newDef = crestsMod.Defs[pending.c]
+    local newR = (newDef and tonumber(newDef.r)) or 0
+    local curId = (type(crestsMod.Of) == "function") and select(2, pcall(crestsMod.Of, pdata, pending.k)) or (type(pdata.crests) == "table" and pdata.crests[pending.k])
+    local curDef = curId and crestsMod.Defs[curId]
+    local curR = (curDef and tonumber(curDef.r)) or 0
+
+    local action = (newR > curR) and "replace" or "keep"
+    local okRes, res = Net.Invoke("Crest", 4.0, action)
+    if okRes and type(res) == "table" and res.ok then
+        pdata.crestPending = nil
+        if action == "replace" then
+            pdata.crests = type(pdata.crests) == "table" and pdata.crests or {}
+            pdata.crests[pending.k] = pending.c
+            local rName = (crestsMod.Rarities and crestsMod.Rarities[newR] and crestsMod.Rarities[newR].name) or ("R" .. tostring(newR))
+            logAction("CREST", string.format("Equipped %s [%s] on %s", tostring(newDef and newDef.name or pending.c), tostring(rName), tostring(pending.k)))
+            if newR >= minRarity then
+                Config.State.LockedCrestUnits = type(Config.State.LockedCrestUnits) == "table" and Config.State.LockedCrestUnits or {}
+                Config.State.LockedCrestUnits[pending.k] = pending.c
+                Config.Save()
+                logAction("CREST", string.format("LOCKED %s with %s (%s)", tostring(pending.k), tostring(newDef and newDef.name or pending.c), tostring(rName)))
+            end
+        end
+        notifyStateChanged()
+        return true
+    end
+    return false
+end
+
+function Helpers.ProcessAutoCrestsStep()
+    local crestsMod = GameData.Shared.Crests
+    if not crestsMod or type(crestsMod.Defs) ~= "table" then
+        return "wait"
+    end
+
+    local pdata = Helpers.GetLivePlayerData()
+    local team = type(pdata.team) == "table" and pdata.team or {}
+    if #team == 0 then
+        return "wait"
+    end
+
+    local minRarity = math.clamp(math.floor(tonumber(Config.State.CrestMinRarity) or 3), 3, 5)
+    Helpers.SyncCrestAutoSkip(minRarity)
+
+    if type(pdata.crestPending) == "table" and pdata.crestPending.k then
+        Helpers.ResolvePendingCrest(pdata, minRarity)
+        return "acted"
+    end
+
+    Config.State.LockedCrestUnits = type(Config.State.LockedCrestUnits) == "table" and Config.State.LockedCrestUnits or {}
+    local lockedMap = Config.State.LockedCrestUnits
+    local rollCost = tonumber(crestsMod.RollCost) or 1
+    local tokens = tonumber(pdata.crestTokens) or 0
+
+    for _, charKey in ipairs(team) do
+        local curId = nil
+        if type(crestsMod.Of) == "function" then
+            local okOf, cid = pcall(crestsMod.Of, pdata, charKey)
+            if okOf then curId = cid end
+        elseif type(pdata.crests) == "table" then
+            curId = pdata.crests[charKey]
+        end
+
+        local curDef = curId and crestsMod.Defs[curId]
+        local curR = (curDef and tonumber(curDef.r)) or 0
+
+        if curR >= minRarity then
+            if lockedMap[charKey] ~= curId then
+                lockedMap[charKey] = curId
+                Config.Save()
+                local rName = (crestsMod.Rarities and crestsMod.Rarities[curR] and crestsMod.Rarities[curR].name) or ("R" .. tostring(curR))
+                logAction("CREST", string.format("LOCKED %s -> %s (%s)", tostring(charKey), tostring(curDef and curDef.name or curId), tostring(rName)))
+                notifyStateChanged()
+            end
+        else
+            if lockedMap[charKey] ~= nil then
+                lockedMap[charKey] = nil
+                Config.Save()
+            end
+            if tokens < rollCost then
+                return "no_tokens"
+            end
+
+            local okRoll, resRoll = Net.Invoke("Crest", 4.0, "roll", charKey)
+            if okRoll and type(resRoll) == "table" and resRoll.ok then
+                tokens = math.max(0, tokens - rollCost)
+                pdata.crestTokens = tokens
+                local rInfo = type(resRoll.res) == "table" and resRoll.res or nil
+                local gotId = rInfo and (rInfo.crest or rInfo.c or rInfo.id)
+                if type(pdata.crestPending) == "table" and pdata.crestPending.k then
+                    Helpers.ResolvePendingCrest(pdata, minRarity)
+                elseif gotId and crestsMod.Defs[gotId] then
+                    local gotDef = crestsMod.Defs[gotId]
+                    local gotR = tonumber(gotDef.r) or 0
+                    if gotR >= minRarity then
+                        pdata.crests = type(pdata.crests) == "table" and pdata.crests or {}
+                        pdata.crests[charKey] = gotId
+                        lockedMap[charKey] = gotId
+                        Config.Save()
+                        local rName = (crestsMod.Rarities and crestsMod.Rarities[gotR] and crestsMod.Rarities[gotR].name) or ("R" .. tostring(gotR))
+                        logAction("CREST", string.format("LOCKED %s -> %s (%s)", tostring(charKey), tostring(gotDef.name or gotId), tostring(rName)))
+                        notifyStateChanged()
+                    end
+                end
+                return "rolled"
+            end
+            return "wait"
+        end
+    end
+
+    return "all_locked"
+end
+
 function Helpers.GetElemBossList()
     if GameData.Shared.ElemRush and type(GameData.Shared.ElemRush.List) == "table" and #GameData.Shared.ElemRush.List > 0 then
         return GameData.Shared.ElemRush.List
@@ -1584,11 +2079,17 @@ function Loops.StartAll()
         end
     end)
 
-    -- Loop 5: Auto Roll / Summon (Dynamic SummonWait, FeaturedNow & Banner Tier)
+    -- Loop 5: Auto Roll / Summon (Dynamic SummonWait, FeaturedNow & Banner Tier + 10s Post-Roll Auto Setup)
     task.spawn(function()
         local lastRollErrLog = 0
+        local wasRolling = false
+        local rollStoppedAt = nil
+        local lastRollOkAt = 0
+        local postRollTriggered = false
         while Core.IsAlive() do
             if Config.State.AutoRoll then
+                wasRolling = true
+                rollStoppedAt = nil
                 local bigPulls = (GameData.Shared.Defs and tonumber(GameData.Shared.Defs.BigPulls)) or 50
                 local rawCount = tonumber(Config.State.RollCount) or 10
                 local count = (rawCount == 1 and 1) or (rawCount == bigPulls and bigPulls) or 10
@@ -1617,15 +2118,36 @@ function Loops.StartAll()
                 if okRoll and type(resRoll) == "table" then
                     if resRoll.ok then
                         Stats.Counters.Rolls += count
+                        lastRollOkAt = os.clock()
+                        postRollTriggered = false
                         logAction("ROLL", "Summoned x" .. tostring(count))
                         notifyStateChanged()
-                    elseif resRoll.msg and (os.clock() - lastRollErrLog >= 8) then
-                        lastRollErrLog = os.clock()
-                        logAction("ROLL", tostring(resRoll.msg))
+                    else
+                        if resRoll.msg and (os.clock() - lastRollErrLog >= 8) then
+                            lastRollErrLog = os.clock()
+                            logAction("ROLL", tostring(resRoll.msg))
+                        end
+                        -- If AutoRoll stayed ON but cannot roll for 10s (e.g. out of gems in 24/7 mode), trigger setup once
+                        if Config.State.AutoPostRollSetup and lastRollOkAt > 0 and not postRollTriggered and (os.clock() - lastRollOkAt >= 10) then
+                            postRollTriggered = true
+                            task.spawn(Helpers.RunPostRollSetup)
+                        end
                     end
                 end
                 task.wait(waitGap)
             else
+                if wasRolling then
+                    wasRolling = false
+                    rollStoppedAt = os.clock()
+                    postRollTriggered = false
+                    if Config.State.AutoPostRollSetup then
+                        logAction("SETUP", "Roll stopped -> Auto Best Team/Gear/Lv in 10s...")
+                    end
+                end
+                if Config.State.AutoPostRollSetup and rollStoppedAt and not postRollTriggered and (os.clock() - rollStoppedAt >= 10) then
+                    postRollTriggered = true
+                    task.spawn(Helpers.RunPostRollSetup)
+                end
                 task.wait(0.6)
             end
         end
@@ -1679,6 +2201,24 @@ function Loops.StartAll()
                 notifyStateChanged()
             end
             task.wait(1)
+        end
+    end)
+
+    -- Loop 8: 24/7 Auto Roll Crests (Legendary+ & Lock per Team Unit)
+    task.spawn(function()
+        while Core.IsAlive() do
+            if Config.State.AutoCrestLegend and not Helpers._postRollBusy then
+                local status = Helpers.ProcessAutoCrestsStep()
+                if status == "rolled" or status == "acted" then
+                    task.wait(0.35)
+                elseif status == "all_locked" or status == "no_tokens" then
+                    task.wait(5)
+                else
+                    task.wait(2)
+                end
+            else
+                task.wait(1.5)
+            end
         end
     end)
 end
@@ -2675,6 +3215,18 @@ function UI.Build()
     addCycleSelector(pSummon, "Roll Quantity", "RollCount", function()
         local bigPulls = (GameData.Shared.Defs and tonumber(GameData.Shared.Defs.BigPulls)) or 50
         return { 1, 10, bigPulls }
+    end)
+
+    addSectionHeader(pSummon, "24/7 AUTO SETUP & CREST LOCK")
+    addToggle(pSummon, "Auto Best Team/Gear/Lv (10s หลังหยุดสุ่ม)", "ใส่ตัว+เกียร์ดีสุดและอัพเลเวลเต็มอัตโนมัติหลังหยุดสุ่ม 10 วิ", "AutoPostRollSetup")
+    addActionButton(pSummon, "⚡ Run Best Team + Gear + Max Lv Now", UI.Theme.AccentDark, function()
+        task.spawn(Helpers.RunPostRollSetup)
+    end)
+    addToggle(pSummon, "Auto Roll Crests (Legendary+ & Lock)", "สุ่มหา Crest ระดับ Legendary+ ให้ทีมและล็อคตัวที่ผ่านเกณฑ์ 24/7", "AutoCrestLegend")
+    addCycleSelector(pSummon, "Min Crest Rarity", "CrestMinRarity", function()
+        return Helpers.GetCrestRarityOptions()
+    end, function()
+        Helpers._crestSkipSyncedRarity = nil
     end)
 
     addSectionHeader(pSummon, "PROMO CODE REDEEMER")
