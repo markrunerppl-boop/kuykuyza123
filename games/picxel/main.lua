@@ -1290,11 +1290,17 @@ function Helpers.EquipBestTeam()
     local teamSize = (defs and tonumber(defs.TeamSize)) or 4
     local candidates = {}
 
+    local setId = setthreadidentity or (syn and syn.set_thread_identity)
+    local getId = getthreadidentity or (syn and syn.get_thread_identity)
+    local prevId = (getId and pcall(getId)) and getId() or nil
+
     for charKey, starsVal in pairs(pdata.owned) do
         if type(charKey) == "string" and starsVal ~= nil then
             local powerScore = 0
             if meta and type(meta.FighterStats) == "function" and type(meta.Power) == "function" then
+                if setId then pcall(setId, 2) end
                 local okSt, fStats = pcall(meta.FighterStats, pdata, charKey)
+                if setId and prevId then pcall(setId, prevId) end
                 if okSt and type(fStats) == "table" then
                     local okPw, pw = pcall(meta.Power, fStats)
                     if okPw and tonumber(pw) then
@@ -1306,8 +1312,12 @@ function Helpers.EquipBestTeam()
                 local rar = 1
                 if defs and type(defs.RarityOf) == "function" then
                     local okR, rVal = pcall(defs.RarityOf, charKey)
-                    if okR and tonumber(rVal) then
-                        rar = tonumber(rVal)
+                    if okR then
+                        if type(rVal) == "table" then
+                            rar = tonumber(rVal.stars) or 1
+                        elseif tonumber(rVal) then
+                            rar = tonumber(rVal)
+                        end
                     end
                 end
                 local lv = (type(pdata.lv) == "table" and tonumber(pdata.lv[charKey])) or 1
