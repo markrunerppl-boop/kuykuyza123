@@ -5307,6 +5307,30 @@ local function main()
 		Core:Connect(pvpEvent.OnClientEvent, function(payload)
 			if type(payload) ~= "table" then return end
 			local t = tostring(payload.t or "")
+			if payload.side then Loops.PvpState.side = tonumber(payload.side) or Loops.PvpState.side end
+			-- Update round win/loss tracking on ANY PvpEvent packet carrying wins (round, roundEnd, pick, etc.)
+			if type(payload.wins) == "table" then
+				local mySide = tonumber(LocalPlayer:GetAttribute("PvpSide")) or Loops.PvpState.side or 1
+				local oppSide = 3 - mySide
+				local newMy = tonumber(payload.wins[mySide]) or tonumber(payload.wins[tostring(mySide)]) or Loops.PvpState.myWins
+				local newOpp = tonumber(payload.wins[oppSide]) or tonumber(payload.wins[tostring(oppSide)]) or Loops.PvpState.theirWins
+				if newOpp > Loops.PvpState.theirWins then
+					Loops.PvpState.lostLastRound = true
+					logAction("PVP", string.format("แพ้รอบนี้ (%d-%d) → รอบหน้าสลับเป็น Counter Team อัตโนมัติ", newMy, newOpp), false)
+				elseif newMy > Loops.PvpState.myWins then
+					Loops.PvpState.lostLastRound = false
+				end
+				Loops.PvpState.myWins = newMy
+				Loops.PvpState.theirWins = newOpp
+			elseif payload.winner ~= nil and t ~= "ended" and t ~= "over" and t ~= "result" then
+				local mySide = tonumber(LocalPlayer:GetAttribute("PvpSide")) or Loops.PvpState.side or 1
+				if tonumber(payload.winner) == (3 - mySide) then
+					Loops.PvpState.lostLastRound = true
+					logAction("PVP", "แพ้รอบนี้ → รอบหน้าสลับเป็น Counter Team อัตโนมัติ", false)
+				elseif tonumber(payload.winner) == mySide then
+					Loops.PvpState.lostLastRound = false
+				end
+			end
 			if t == "match" or t == "found" then
 				Loops.PvpState.inMatch = true
 				Loops.PvpState.matchSetAt = os.clock()
@@ -5397,20 +5421,6 @@ local function main()
 			elseif t == "round" then
 				Loops.PvpState.phase = "round"
 				Loops.PvpState.pickedDone = false
-				if type(payload.wins) == "table" then
-					local mySide = tonumber(LocalPlayer:GetAttribute("PvpSide")) or Loops.PvpState.side or 1
-					local oppSide = 3 - mySide
-					local newMy = tonumber(payload.wins[mySide]) or tonumber(payload.wins[tostring(mySide)]) or Loops.PvpState.myWins
-					local newOpp = tonumber(payload.wins[oppSide]) or tonumber(payload.wins[tostring(oppSide)]) or Loops.PvpState.theirWins
-					if newOpp > Loops.PvpState.theirWins then
-						Loops.PvpState.lostLastRound = true
-						logAction("PVP", string.format("แพ้รอบนี้ (%d-%d) → รอบหน้าสลับเป็น Counter Team อัตโนมัติ", newMy, newOpp), false)
-					elseif newMy > Loops.PvpState.myWins then
-						Loops.PvpState.lostLastRound = false
-					end
-					Loops.PvpState.myWins = newMy
-					Loops.PvpState.theirWins = newOpp
-				end
 			elseif payload.won ~= nil or payload.draw ~= nil or t == "ended" or t == "over" or t == "result" then
 				Loops.PvpState.inMatch = false
 				Loops.PvpState.inQueue = false
