@@ -5092,14 +5092,14 @@ local function main()
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (79/100 | +9.45% Bonus | Eff 216.7K): Vigito + Chainsaw Devil + Knight King + Joy Boy + Bird Guy
-		{ name = "Team 1 (Vigito + Chainsaw + KK + Joy Boy)", units = { "Vigito", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy", "Bird Guy" } },
-		-- Team 2 (79/100 | +9.45% Bonus): Backup when Vigito is banned
-		{ name = "Team 2 (Gilgamesh + Chainsaw + KK + Joy Boy)", units = { "Gilgamesh", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy", "Bird Guy" } },
-		-- Team 3 (79/100 | +9.45% Bonus): Backup when Chainsaw Devil is banned
-		{ name = "Team 3 (Vigito + Gilgamesh + KK + Joy Boy)", units = { "Vigito", "Gilgamesh", "Knight King (Excalibur)", "Joy Boy", "Bird Guy" } },
-		-- Team 4 (79/100 | +9.45% Bonus): Backup when Bird Guy is banned
-		{ name = "Team 4 (Vigito + Chainsaw + KK + Noruto)", units = { "Vigito", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy", "Noruto (Six Paths)" } },
+		-- Team 1 (76/100 | +10.80% Bonus): Vigito + Chainsaw + Ant Awakened (25% Team Dmg Soak) + Joy Boy + Noruto (Team-Wide Heal)
+		{ name = "Team 1 (Vigito + Chainsaw + Ant + Noruto)", units = { "Vigito", "Chainsaw Devil", "Ant Awakened", "Joy Boy", "Noruto (Six Paths)" } },
+		-- Team 2 (76/100 | +10.80% Bonus): Backup when Vigito is banned
+		{ name = "Team 2 (Gilgamesh + Chainsaw + Ant + Noruto)", units = { "Gilgamesh", "Chainsaw Devil", "Ant Awakened", "Joy Boy", "Noruto (Six Paths)" } },
+		-- Team 3 (76/100 | +10.80% Bonus): Backup when Chainsaw Devil is banned
+		{ name = "Team 3 (Vigito + Gilgamesh + Ant + Noruto)", units = { "Vigito", "Gilgamesh", "Ant Awakened", "Joy Boy", "Noruto (Six Paths)" } },
+		-- Team 4 (79/100 | +9.45% Bonus): Backup when Ant Awakened or Noruto is banned
+		{ name = "Team 4 (Vigito + Chainsaw + KK + Bird Guy)", units = { "Vigito", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy", "Bird Guy" } },
 	}
 
 	Helpers.PvpRoleBackups = {
