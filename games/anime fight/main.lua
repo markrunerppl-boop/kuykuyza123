@@ -5059,6 +5059,7 @@ local function main()
 		myWins = 0,
 		theirWins = 0,
 		lostLastRound = false,
+		stickCounter = false,
 		bannedDone = false,
 		pickedDone = false,
 		lastBanAt = 0,
@@ -5106,12 +5107,12 @@ local function main()
 	}
 
 	Helpers.PvpCounterTeams = {
-		-- Counter 1 (94/100 | +2.70% Bonus): Swap Chainsaw -> Gilgamesh Full-Map Execute to wipe backline AoE teams
-		{ name = "Counter 1 (Vigito + Tsunade + Gilgamesh 94/100)", units = { "Vigito", "Tsunade", "Gilgamesh", "Ant Awakened", "The Warld" } },
+		-- Counter 1 (94/100 | +2.70% Bonus): Keeps Chainsaw Devil + Tsunade + Ant + The Warld, swaps Vigito -> Gilgamesh to wipe backline AoE teams
+		{ name = "Counter 1 (Gilgamesh + Chainsaw + Tsunade 94/100)", units = { "Gilgamesh", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
 		-- Counter 2 (76/100 | +10.80% Bonus): Double Freeze (The Warld + Gujo) + Chainsaw + Ant + Vigito
 		{ name = "Counter 2 (Double Freeze + Chainsaw 76/100)", units = { "Vigito", "Chainsaw Devil", "Ant Awakened", "The Warld", "Gujo" } },
-		-- Counter 3 (58/100 | +18.90% Bonus): High-Bonus Recovery when Vigito/Tsunade is banned
-		{ name = "Counter 3 (High-Bonus +18.9% 58/100)", units = { "Chainsaw Devil", "Knight King (Excalibur)", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
+		-- Counter 3 (58/100 | +18.90% Bonus): High-Bonus Recovery with Chainsaw Devil
+		{ name = "Counter 3 (High-Bonus + Chainsaw 58/100)", units = { "Chainsaw Devil", "Knight King (Excalibur)", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
 	}
 
 	Helpers.PvpRoleBackups = {
@@ -5340,6 +5341,7 @@ local function main()
 				Loops.PvpState.myWins = 0
 				Loops.PvpState.theirWins = 0
 				Loops.PvpState.lostLastRound = false
+				Loops.PvpState.stickCounter = false
 				table.clear(Loops.PvpState.banned)
 			elseif t == "queue" or t == "pad" then
 				Loops.PvpState.inQueue = true
@@ -5391,7 +5393,8 @@ local function main()
 				if payload.side then Loops.PvpState.side = tonumber(payload.side) or Loops.PvpState.side end
 				local roster = payload.roster
 				local roundNum = tonumber(payload.round) or 1
-				local useCounter = Loops.PvpState.lostLastRound == true and roundNum >= 2
+				local useCounter = roundNum >= 2 and (Loops.PvpState.lostLastRound == true or Loops.PvpState.stickCounter == true)
+				if useCounter then Loops.PvpState.stickCounter = true end
 				task.spawn(function()
 					task.wait(0.05)
 					if not (Core._alive and Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
@@ -5561,7 +5564,9 @@ local function main()
 						task.spawn(function()
 							local pvpReq = Net.Remote("PvpRequest")
 							if pvpReq and pvpReq:IsA("RemoteFunction") then
-								local ids, label, cost = Helpers.BuildPvpMetaPick(nil, Loops.PvpState.banned, Loops.PvpState.lostLastRound == true)
+								local useCounterSync = Loops.PvpState.lostLastRound == true or Loops.PvpState.stickCounter == true
+								if useCounterSync then Loops.PvpState.stickCounter = true end
+								local ids, label, cost = Helpers.BuildPvpMetaPick(nil, Loops.PvpState.banned, useCounterSync)
 								if #ids > 0 then
 									local ok, res = Net.Invoke(pvpReq, "Pick", ids)
 									if ok and res ~= false then
