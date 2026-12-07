@@ -5097,14 +5097,14 @@ local function main()
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (34/100 | +25.00% MAX Bonus): Double Freeze (The Warld + Gujo) + Celeste All-5 AoE + Ant 25% Soak + Noruto Team Heal
-		{ name = "Team 1 (+25% Double Freeze + Celeste 34/100)", units = { "Ant Awakened", "The Warld", "Gujo", "Celeste", "Noruto (Six Paths)" } },
+		-- Team 1 (40/100 | +25.00% MAX Bonus | Eff 222.5K): Double Freeze (The Warld + Gujo) + Joy Boy (+10% Spd/AoE) + Ant 25% Soak + Noruto Team Heal
+		{ name = "Team 1 (+25% Double Freeze + Joy Boy 40/100)", units = { "Ant Awakened", "The Warld", "Gujo", "Joy Boy", "Noruto (Six Paths)" } },
 		-- Team 2 (37/100 | +25.00% MAX Bonus): Triple CC (King Crimsen + Gujo + The Warld) + Ant + Noruto
 		{ name = "Team 2 (+25% Triple CC 37/100)", units = { "Ant Awakened", "King Crimsen", "Gujo", "The Warld", "Noruto (Six Paths)" } },
-		-- Team 3 (37/100 | +25.00% MAX Bonus): Backup if The Warld or Gujo is banned
-		{ name = "Team 3 (+25% KK + Crimsen + Celeste 37/100)", units = { "Knight King (Excalibur)", "Ant Awakened", "King Crimsen", "Celeste", "Noruto (Six Paths)" } },
-		-- Team 4 (34/100 | +25.00% MAX Bonus): Backup if Noruto is banned
-		{ name = "Team 4 (+25% Double Freeze + Bird Guy 34/100)", units = { "Ant Awakened", "The Warld", "Gujo", "Celeste", "Bird Guy" } },
+		-- Team 3 (43/100 | +25.00% MAX Bonus): Backup if The Warld or Gujo is banned
+		{ name = "Team 3 (+25% KK + Crimsen + Joy Boy 43/100)", units = { "Knight King (Excalibur)", "Ant Awakened", "King Crimsen", "Joy Boy", "Noruto (Six Paths)" } },
+		-- Team 4 (40/100 | +25.00% MAX Bonus): Backup if Noruto is banned
+		{ name = "Team 4 (+25% Double Freeze + Bird Guy 40/100)", units = { "Ant Awakened", "The Warld", "Gujo", "Joy Boy", "Bird Guy" } },
 	}
 
 	Helpers.PvpCounterTeams = {
