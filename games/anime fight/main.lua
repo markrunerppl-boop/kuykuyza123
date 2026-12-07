@@ -5095,8 +5095,8 @@ local function main()
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (73/100 | +12.15% Bonus): Vigito + Chainsaw + Ant Awakened + The Warld (2s Time Stop & +15% Dmg Taken) + Noruto Team Heal
-		{ name = "Team 1 (Vigito + Chainsaw + The Warld 73/100)", units = { "Vigito", "Chainsaw Devil", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
+		-- Team 1 (70/100 | +13.50% Bonus): Vigito + Chainsaw + Celeste (All-5 AoE) + The Warld (2s Time Stop & +15% Dmg) + Noruto Team Heal
+		{ name = "Team 1 (Vigito + Chainsaw + Celeste + The Warld 70/100)", units = { "Vigito", "Chainsaw Devil", "Celeste", "The Warld", "Noruto (Six Paths)" } },
 		-- Team 2 (58/100 | +18.90% Bonus): High-Bonus Backup when Vigito is banned
 		{ name = "Team 2 (Chainsaw + Joy Boy + The Warld 58/100)", units = { "Chainsaw Devil", "Joy Boy", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
 		-- Team 3 (73/100 | +12.15% Bonus): Backup when Chainsaw Devil is banned
