@@ -5107,8 +5107,8 @@ local function main()
 	}
 
 	Helpers.PvpCounterTeams = {
-		-- Counter 1 (79/100 | +9.45% Bonus): Vigito + Tsunade + Joy Boy (AoE/+10% Spd) + Ant Awakened (25% Soak) + Gujo (2s Freeze)
-		{ name = "Counter 1 (Tsunade + Joy Boy + Gujo 79/100)", units = { "Vigito", "Tsunade", "Joy Boy", "Ant Awakened", "Gujo" } },
+		-- Counter 1 (70/100 | +13.50% Bonus): Vigito + Chainsaw (Anti-Heal) + Ant Awakened (25% Soak) + Celeste (All-5 AoE) + Noruto (Team Heal)
+		{ name = "Counter 1 (Vigito + Chainsaw + Celeste 70/100)", units = { "Vigito", "Chainsaw Devil", "Ant Awakened", "Celeste", "Noruto (Six Paths)" } },
 		-- Counter 2 (91/100 | +4.05% Bonus): Gilgamesh Full-Map Execute + Double Team Heal + Shield
 		{ name = "Counter 2 (Gilgamesh + Tsunade + Noruto 91/100)", units = { "Vigito", "Tsunade", "Gilgamesh", "Ant Awakened", "Noruto (Six Paths)" } },
 		-- Counter 3 (58/100 | +18.90% Bonus): High-Bonus Recovery when Vigito/Tsunade is banned
