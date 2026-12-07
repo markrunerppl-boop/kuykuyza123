@@ -5086,6 +5086,7 @@ local function main()
 	end
 
 	Helpers.PvpBanPriority = {
+		"Asta",
 		"Mugetsu",
 		"DIO",
 		"White Beard",
@@ -5096,14 +5097,14 @@ local function main()
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (94/100 | +2.70% Bonus): Vigito + Chainsaw (Anti-Heal) + Tsunade (Team Heal/Shield/Stun/Revive) + Ant Awakened (25% Soak) + The Warld (2s Time Stop)
-		{ name = "Team 1 (Vigito + Chainsaw + Tsunade 94/100)", units = { "Vigito", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Team 2 (79/100 | +9.45% Bonus): Backup when Vigito is banned
-		{ name = "Team 2 (Chainsaw + Tsunade + Joy Boy 79/100)", units = { "Chainsaw Devil", "Tsunade", "Joy Boy", "Ant Awakened", "The Warld" } },
-		-- Team 3 (94/100 | +2.70% Bonus): Backup when Chainsaw Devil is banned
-		{ name = "Team 3 (Vigito + Tsunade + Gilgamesh 94/100)", units = { "Vigito", "Tsunade", "Gilgamesh", "Ant Awakened", "The Warld" } },
-		-- Team 4 (73/100 | +12.15% Bonus): Backup when Tsunade is banned
-		{ name = "Team 4 (Vigito + Chainsaw + Noruto 73/100)", units = { "Vigito", "Chainsaw Devil", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
+		-- Team 1 (61/100 | +17.55% Bonus): 4 Casters (40% starting mana) + Celeste (All-5 AoE) + Joy Boy (+10% Spd) + The Warld (+15% Dmg Taken) + Gilgamesh Execute
+		{ name = "Team 1 (Speed-Burst 61/100 +17.55%)", units = { "Gilgamesh", "Joy Boy", "Dark Wing (Segunda)", "The Warld", "Celeste" } },
+		-- Team 2 (97/100 | +1.35% Bonus): 3-Godly Caster Full-Board Wipe
+		{ name = "Team 2 (3-Godly AoE Burst 97/100)", units = { "Gilgamesh", "Frost Captain (Bankai)", "Resurreccion", "Joy Boy", "The Warld" } },
+		-- Team 3 (61/100 | +17.55% Bonus): Backup when Gilgamesh is banned
+		{ name = "Team 3 (Resurreccion Burst 61/100)", units = { "Resurreccion", "Joy Boy", "Dark Wing (Segunda)", "The Warld", "Celeste" } },
+		-- Team 4 (76/100 | +10.80% Bonus): Backup when The Warld or Celeste is banned
+		{ name = "Team 4 (Vigito + Chainsaw + Ant + Noruto)", units = { "Vigito", "Chainsaw Devil", "Ant Awakened", "Joy Boy", "Noruto (Six Paths)" } },
 	}
 
 	Helpers.PvpCounterTeams = {
