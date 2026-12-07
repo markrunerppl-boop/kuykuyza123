@@ -5097,14 +5097,14 @@ local function main()
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (61/100 | +17.55% Bonus): 4 Casters (40% starting mana) + Celeste (All-5 AoE) + Joy Boy (+10% Spd) + The Warld (+15% Dmg Taken) + Gilgamesh Execute
-		{ name = "Team 1 (Speed-Burst 61/100 +17.55%)", units = { "Gilgamesh", "Joy Boy", "Dark Wing (Segunda)", "The Warld", "Celeste" } },
-		-- Team 2 (97/100 | +1.35% Bonus): 3-Godly Caster Full-Board Wipe
-		{ name = "Team 2 (3-Godly AoE Burst 97/100)", units = { "Gilgamesh", "Frost Captain (Bankai)", "Resurreccion", "Joy Boy", "The Warld" } },
-		-- Team 3 (61/100 | +17.55% Bonus): Backup when Gilgamesh is banned
-		{ name = "Team 3 (Resurreccion Burst 61/100)", units = { "Resurreccion", "Joy Boy", "Dark Wing (Segunda)", "The Warld", "Celeste" } },
-		-- Team 4 (76/100 | +10.80% Bonus): Backup when The Warld or Celeste is banned
-		{ name = "Team 4 (Vigito + Chainsaw + Ant + Noruto)", units = { "Vigito", "Chainsaw Devil", "Ant Awakened", "Joy Boy", "Noruto (Six Paths)" } },
+		-- Team 1 (52/100 | +21.60% Bonus): Ant Awakened (25% Soak) + Resurreccion + The Warld + Celeste (All-5 AoE) + Noruto (Team Heal)
+		{ name = "Team 1 (Resurreccion +21.6% 52/100)", units = { "Resurreccion", "Ant Awakened", "The Warld", "Celeste", "Noruto (Six Paths)" } },
+		-- Team 2 (52/100 | +21.60% Bonus): Backup when Resurreccion is banned (Gilgamesh Execute + +21.6%)
+		{ name = "Team 2 (Gilgamesh +21.6% 52/100)", units = { "Gilgamesh", "Ant Awakened", "The Warld", "Celeste", "Noruto (Six Paths)" } },
+		-- Team 3 (52/100 | +21.60% Bonus): Backup when The Warld is banned (Gujo Freeze)
+		{ name = "Team 3 (Gujo +21.6% 52/100)", units = { "Resurreccion", "Ant Awakened", "Gujo", "Celeste", "Noruto (Six Paths)" } },
+		-- Team 4 (37/100 | +25.00% MAX Bonus): Ban-Proof +25% Bonus Team
+		{ name = "Team 4 (Max +25% Bonus 37/100)", units = { "Knight King (Excalibur)", "Ant Awakened", "The Warld", "Celeste", "Noruto (Six Paths)" } },
 	}
 
 	Helpers.PvpCounterTeams = {
