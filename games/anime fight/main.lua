@@ -5055,6 +5055,10 @@ local function main()
 		inMatch = false,
 		inQueue = false,
 		phase = "",
+		side = 1,
+		myWins = 0,
+		theirWins = 0,
+		lostLastRound = false,
 		bannedDone = false,
 		pickedDone = false,
 		lastBanAt = 0,
@@ -5100,6 +5104,15 @@ local function main()
 		{ name = "Team 3 (Vigito + Gilgamesh + Ant + Noruto)", units = { "Vigito", "Gilgamesh", "Ant Awakened", "Joy Boy", "Noruto (Six Paths)" } },
 		-- Team 4 (79/100 | +9.45% Bonus): Backup when Ant Awakened or Noruto is banned
 		{ name = "Team 4 (Vigito + Chainsaw + KK + Bird Guy)", units = { "Vigito", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy", "Bird Guy" } },
+	}
+
+	Helpers.PvpCounterTeams = {
+		-- Counter 1 (91/100 | +4.05%): Double Shield + Double Team-Heal + 25% Dmg Soak + Anti-Heal (beats AoE/Burst)
+		{ name = "Counter 1 (Double Heal + Shield 91/100)", units = { "Vigito", "Tsunade", "Chainsaw Devil", "Ant Awakened", "Noruto (Six Paths)" } },
+		-- Counter 2 (94/100 | +2.70%): Freeze CC + Shield + Team Heal + Anti-Heal
+		{ name = "Counter 2 (Freeze + Shield 94/100)", units = { "Vigito", "Tsunade", "Chainsaw Devil", "Gujo", "Ant Awakened" } },
+		-- Counter 3 (58/100 | +18.90% Bonus): High-Bonus Recovery when Vigito/Tsunade is banned
+		{ name = "Counter 3 (High-Bonus +18.9% 58/100)", units = { "Chainsaw Devil", "Knight King (Excalibur)", "Ant Awakened", "Gujo", "Noruto (Six Paths)" } },
 	}
 
 	Helpers.PvpRoleBackups = {
@@ -5215,33 +5228,46 @@ local function main()
 		return bestId
 	end
 
-	function Helpers.BuildPvpMetaPick(roster, bannedSet)
+	function Helpers.BuildPvpMetaPick(roster, bannedSet, useCounter)
 		local pvpCfg = Helpers.RequireModule("PvpConfig", "Modules", "Gameplay", "PvpConfig")
 		local maxBudget = (type(pvpCfg) == "table" and tonumber(pvpCfg.Budget)) or 100
 		local maxTeam = (type(pvpCfg) == "table" and tonumber(pvpCfg.MaxTeam)) or 5
 		local banned = type(bannedSet) == "table" and bannedSet or {}
 
-		-- Try Meta Teams 1 -> 2 -> 3 first
-		for _, preset in ipairs(Helpers.PvpMetaTeams) do
-			local ids, usedCost, okTeam = {}, 0, true
-			for _, uname in ipairs(preset.units) do
-				if banned[uname] then
-					okTeam = false
-					break
+		local function tryPresets(list)
+			if type(list) ~= "table" then return nil end
+			for _, preset in ipairs(list) do
+				local ids, usedCost, okTeam = {}, 0, true
+				for _, uname in ipairs(preset.units) do
+					if banned[uname] then
+						okTeam = false
+						break
+					end
+					local uid = Helpers.FindBestPvpUnitId(uname, roster)
+					local cost = Helpers.GetPvpUnitCost(uname, pvpCfg)
+					if not uid or (usedCost + cost) > maxBudget then
+						okTeam = false
+						break
+					end
+					table.insert(ids, uid)
+					usedCost += cost
 				end
-				local uid = Helpers.FindBestPvpUnitId(uname, roster)
-				local cost = Helpers.GetPvpUnitCost(uname, pvpCfg)
-				if not uid or (usedCost + cost) > maxBudget then
-					okTeam = false
-					break
+				if okTeam and #ids > 0 then
+					return ids, preset.name, usedCost
 				end
-				table.insert(ids, uid)
-				usedCost += cost
 			end
-			if okTeam and #ids > 0 then
-				return ids, preset.name, usedCost
-			end
+			return nil
 		end
+
+		-- If we lost the previous round, switch to Counter Teams first to reverse-sweep 2-1
+		if useCounter then
+			local cIds, cName, cCost = tryPresets(Helpers.PvpCounterTeams)
+			if cIds then return cIds, cName, cCost end
+		end
+
+		-- Try Meta Teams 1 -> 2 -> 3 -> 4
+		local mIds, mName, mCost = tryPresets(Helpers.PvpMetaTeams)
+		if mIds then return mIds, mName, mCost end
 
 		-- Role-based backup plan: always secure 1 Tank + 1 Healer + 3 Carry/Support within budget
 		local ids, pickedNames, usedCost = {}, {}, 0
@@ -5287,6 +5313,10 @@ local function main()
 				Loops.PvpState.inQueue = false
 				Loops.PvpState.queueSetAt = 0
 				Loops.PvpState.phase = t
+				Loops.PvpState.side = tonumber(payload.side) or 1
+				Loops.PvpState.myWins = 0
+				Loops.PvpState.theirWins = 0
+				Loops.PvpState.lostLastRound = false
 				table.clear(Loops.PvpState.banned)
 			elseif t == "queue" or t == "pad" then
 				Loops.PvpState.inQueue = true
@@ -5335,14 +5365,16 @@ local function main()
 				if not (Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
 				if os.clock() - Loops.PvpState.lastPickAt < 0.5 then return end
 				Loops.PvpState.lastPickAt = os.clock()
+				if payload.side then Loops.PvpState.side = tonumber(payload.side) or Loops.PvpState.side end
 				local roster = payload.roster
 				local roundNum = tonumber(payload.round) or 1
+				local useCounter = Loops.PvpState.lostLastRound == true and roundNum >= 2
 				task.spawn(function()
 					task.wait(0.05)
 					if not (Core._alive and Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
 					local pvpReq = Net.Remote("PvpRequest")
 					if not (pvpReq and pvpReq:IsA("RemoteFunction")) then return end
-					local ids, label, cost = Helpers.BuildPvpMetaPick(roster, Loops.PvpState.banned)
+					local ids, label, cost = Helpers.BuildPvpMetaPick(roster, Loops.PvpState.banned, useCounter)
 					if #ids == 0 then
 						logAction("PVP", "ไม่พบตัวเมต้าในคลังสำหรับ Pick รอบ " .. tostring(roundNum), false)
 						return
@@ -5365,6 +5397,20 @@ local function main()
 			elseif t == "round" then
 				Loops.PvpState.phase = "round"
 				Loops.PvpState.pickedDone = false
+				if type(payload.wins) == "table" then
+					local mySide = tonumber(LocalPlayer:GetAttribute("PvpSide")) or Loops.PvpState.side or 1
+					local oppSide = 3 - mySide
+					local newMy = tonumber(payload.wins[mySide]) or tonumber(payload.wins[tostring(mySide)]) or Loops.PvpState.myWins
+					local newOpp = tonumber(payload.wins[oppSide]) or tonumber(payload.wins[tostring(oppSide)]) or Loops.PvpState.theirWins
+					if newOpp > Loops.PvpState.theirWins then
+						Loops.PvpState.lostLastRound = true
+						logAction("PVP", string.format("แพ้รอบนี้ (%d-%d) → รอบหน้าสลับเป็น Counter Team อัตโนมัติ", newMy, newOpp), false)
+					elseif newMy > Loops.PvpState.myWins then
+						Loops.PvpState.lostLastRound = false
+					end
+					Loops.PvpState.myWins = newMy
+					Loops.PvpState.theirWins = newOpp
+				end
 			elseif payload.won ~= nil or payload.draw ~= nil or t == "ended" or t == "over" or t == "result" then
 				Loops.PvpState.inMatch = false
 				Loops.PvpState.inQueue = false
@@ -5506,7 +5552,7 @@ local function main()
 						task.spawn(function()
 							local pvpReq = Net.Remote("PvpRequest")
 							if pvpReq and pvpReq:IsA("RemoteFunction") then
-								local ids, label, cost = Helpers.BuildPvpMetaPick(nil, Loops.PvpState.banned)
+								local ids, label, cost = Helpers.BuildPvpMetaPick(nil, Loops.PvpState.banned, Loops.PvpState.lostLastRound == true)
 								if #ids > 0 then
 									local ok, res = Net.Invoke(pvpReq, "Pick", ids)
 									if ok and res ~= false then
