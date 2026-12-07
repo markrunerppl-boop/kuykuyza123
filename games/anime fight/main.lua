@@ -5097,23 +5097,23 @@ local function main()
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (52/100 | +21.60% Bonus): Ant Awakened (25% Soak) + Resurreccion + The Warld + Celeste (All-5 AoE) + Noruto (Team Heal)
-		{ name = "Team 1 (Resurreccion +21.6% 52/100)", units = { "Resurreccion", "Ant Awakened", "The Warld", "Celeste", "Noruto (Six Paths)" } },
-		-- Team 2 (52/100 | +21.60% Bonus): Backup when Resurreccion is banned (Gilgamesh Execute + +21.6%)
-		{ name = "Team 2 (Gilgamesh +21.6% 52/100)", units = { "Gilgamesh", "Ant Awakened", "The Warld", "Celeste", "Noruto (Six Paths)" } },
-		-- Team 3 (52/100 | +21.60% Bonus): Backup when The Warld is banned (Gujo Freeze)
-		{ name = "Team 3 (Gujo +21.6% 52/100)", units = { "Resurreccion", "Ant Awakened", "Gujo", "Celeste", "Noruto (Six Paths)" } },
-		-- Team 4 (37/100 | +25.00% MAX Bonus): Ban-Proof +25% Bonus Team
-		{ name = "Team 4 (Max +25% Bonus 37/100)", units = { "Knight King (Excalibur)", "Ant Awakened", "The Warld", "Celeste", "Noruto (Six Paths)" } },
+		-- Team 1 (34/100 | +25.00% MAX Bonus): Double Freeze (The Warld + Gujo) + Celeste All-5 AoE + Ant 25% Soak + Noruto Team Heal
+		{ name = "Team 1 (+25% Double Freeze + Celeste 34/100)", units = { "Ant Awakened", "The Warld", "Gujo", "Celeste", "Noruto (Six Paths)" } },
+		-- Team 2 (37/100 | +25.00% MAX Bonus): Triple CC (King Crimsen + Gujo + The Warld) + Ant + Noruto
+		{ name = "Team 2 (+25% Triple CC 37/100)", units = { "Ant Awakened", "King Crimsen", "Gujo", "The Warld", "Noruto (Six Paths)" } },
+		-- Team 3 (37/100 | +25.00% MAX Bonus): Backup if The Warld or Gujo is banned
+		{ name = "Team 3 (+25% KK + Crimsen + Celeste 37/100)", units = { "Knight King (Excalibur)", "Ant Awakened", "King Crimsen", "Celeste", "Noruto (Six Paths)" } },
+		-- Team 4 (34/100 | +25.00% MAX Bonus): Backup if Noruto is banned
+		{ name = "Team 4 (+25% Double Freeze + Bird Guy 34/100)", units = { "Ant Awakened", "The Warld", "Gujo", "Celeste", "Bird Guy" } },
 	}
 
 	Helpers.PvpCounterTeams = {
-		-- Counter 1 (94/100 | +2.70% Bonus): Keeps Chainsaw Devil + Tsunade + Ant + The Warld, swaps Vigito -> Gilgamesh to wipe backline AoE teams
-		{ name = "Counter 1 (Gilgamesh + Chainsaw + Tsunade 94/100)", units = { "Gilgamesh", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Counter 2 (76/100 | +10.80% Bonus): Double Freeze (The Warld + Gujo) + Chainsaw + Ant + Vigito
-		{ name = "Counter 2 (Double Freeze + Chainsaw 76/100)", units = { "Vigito", "Chainsaw Devil", "Ant Awakened", "The Warld", "Gujo" } },
-		-- Counter 3 (58/100 | +18.90% Bonus): High-Bonus Recovery with Chainsaw Devil
-		{ name = "Counter 3 (High-Bonus + Chainsaw 58/100)", units = { "Chainsaw Devil", "Knight King (Excalibur)", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
+		-- Counter 1 (37/100 | +25.00% MAX Bonus): Triple CC (King Crimsen + Gujo + The Warld) + Ant + Noruto
+		{ name = "Counter 1 (+25% Triple CC 37/100)", units = { "Ant Awakened", "King Crimsen", "Gujo", "The Warld", "Noruto (Six Paths)" } },
+		-- Counter 2 (55/100 | +20.25% Bonus): Vigito Shield/Dmg + Double Freeze + Ant + Noruto
+		{ name = "Counter 2 (Vigito + Double Freeze 55/100)", units = { "Vigito", "Ant Awakened", "The Warld", "Gujo", "Noruto (Six Paths)" } },
+		-- Counter 3 (55/100 | +20.25% Bonus): Chainsaw Anti-Heal + Double Freeze + Ant + Noruto
+		{ name = "Counter 3 (Chainsaw + Double Freeze 55/100)", units = { "Chainsaw Devil", "Ant Awakened", "The Warld", "Gujo", "Noruto (Six Paths)" } },
 	}
 
 	Helpers.PvpRoleBackups = {
