@@ -734,13 +734,14 @@ local function main()
 
 	function Helpers.IsStoryVictory(endScreen): boolean
 		if not endScreen then return false end
-		local titleLbl = endScreen:FindFirstChild("Title", true)
+		local titleBar = endScreen:FindFirstChild("Title_Bar")
+		local titleLbl = (titleBar and titleBar:FindFirstChild("Title")) or endScreen:FindFirstChild("Title")
 		if titleLbl and titleLbl:IsA("TextLabel") then
 			local txt = tostring(titleLbl.Text or ""):gsub("<[^>]+>", ""):upper()
 			if txt:find("VICTORY", 1, true) ~= nil then
 				return true
 			end
-			if txt:find("DEFEAT", 1, true) ~= nil or txt:find("FAIL", 1, true) ~= nil or txt:find("LOSE", 1, true) ~= nil then
+			if txt:find("DEFEAT", 1, true) ~= nil or txt:find("FAIL", 1, true) ~= nil or txt:find("LOSE", 1, true) ~= nil or txt:find("TIME UP", 1, true) ~= nil then
 				return false
 			end
 		end
@@ -756,21 +757,40 @@ local function main()
 	function Helpers.FindNextStoryWorld(endScreen)
 		local storyCfg = Helpers.GetStoryConfig()
 		if not (storyCfg and type(storyCfg.Worlds) == "table") then return nil end
-		local mapFrame = endScreen and endScreen:FindFirstChild("Map", true)
+		local left = endScreen and endScreen:FindFirstChild("Left")
+		local mapFrame = (left and left:FindFirstChild("Map")) or (endScreen and endScreen:FindFirstChild("Map", true))
 		local worldLbl = mapFrame and mapFrame:FindFirstChild("WorldName")
 		local diffLbl = mapFrame and mapFrame:FindFirstChild("Difficulty")
-		local curWorldName = (worldLbl and worldLbl:IsA("TextLabel")) and worldLbl.Text or ""
-		local curDiffText = (diffLbl and diffLbl:IsA("TextLabel")) and diffLbl.Text:upper() or "EASY"
+		local curWorldRaw = (worldLbl and worldLbl:IsA("TextLabel")) and tostring(worldLbl.Text or "") or ""
+		local curWorldName = curWorldRaw:gsub("<[^>]+>", ""):match("^%s*(.-)%s*$") or ""
+		local curWorldLower = curWorldName:lower()
+		local curDiffRaw = (diffLbl and diffLbl:IsA("TextLabel")) and tostring(diffLbl.Text or "") or "EASY"
+		local curDiffText = curDiffRaw:gsub("<[^>]+>", ""):upper()
+
+		local orderedWorlds = {}
+		for i, w in ipairs(storyCfg.Worlds) do
+			if type(w) == "table" and w.Id then
+				table.insert(orderedWorlds, { world = w, order = tonumber(w.Order) or i, idx = i })
+			end
+		end
+		table.sort(orderedWorlds, function(a, b)
+			if a.order ~= b.order then return a.order < b.order end
+			return a.idx < b.idx
+		end)
 
 		local curIdx = nil
-		for i, w in ipairs(storyCfg.Worlds) do
-			if type(w) == "table" and (tostring(w.Name or "") == curWorldName or tostring(w.Id or "") == curWorldName) then
+		for i, entry in ipairs(orderedWorlds) do
+			local w = entry.world
+			local wName = tostring(w.Name or ""):lower()
+			local wId = tostring(w.Id or ""):lower()
+			if curWorldLower ~= "" and (wName == curWorldLower or wId == curWorldLower) then
 				curIdx = i
 				break
 			end
 		end
 		if not curIdx then return nil end
-		local nextWorld = storyCfg.Worlds[curIdx + 1]
+		local nextEntry = orderedWorlds[curIdx + 1]
+		local nextWorld = nextEntry and nextEntry.world
 		if not (type(nextWorld) == "table" and nextWorld.Id) then return nil end
 
 		local diffId = tostring(Core.Flags.StoryDifficulty or "Easy")
@@ -2261,6 +2281,7 @@ local function main()
 			local buttons = left and left:FindFirstChild("Buttons")
 			local nextBtn = buttons and buttons:FindFirstChild("Next")
 			if nextBtn and nextBtn:IsA("GuiObject") and nextBtn.Visible then return end
+			if Helpers.IsStoryVictory(endScreen) and Helpers.FindNextStoryWorld(endScreen) ~= nil then return end
 		end
 
 		local remote = Net.Remote("BattleRequest")
@@ -2299,7 +2320,7 @@ local function main()
 			return
 		end
 		if Loops._nextEndHandled then return end
-		if os.clock() - Loops.lastNextAt < 3 then return end
+		if os.clock() - Loops.lastNextAt < 1.5 then return end
 
 		local remote = Net.Remote("BattleRequest")
 		if not remote then return end
@@ -2308,15 +2329,23 @@ local function main()
 		local left = endScreen:FindFirstChild("Left")
 		local buttons = left and left:FindFirstChild("Buttons")
 		local nextBtn = buttons and buttons:FindFirstChild("Next")
+		local mapFrame = left and left:FindFirstChild("Map")
+		local actLbl = mapFrame and mapFrame:FindFirstChild("Act")
+		local actText = (actLbl and actLbl:IsA("TextLabel")) and tostring(actLbl.Text or "") or ""
+		local worldLbl = mapFrame and mapFrame:FindFirstChild("WorldName")
+		local worldText = (worldLbl and worldLbl:IsA("TextLabel")) and tostring(worldLbl.Text or "") or ""
+		local isClanWar = worldText == "Clan War" or actText:sub(1, 3) == "vs "
+		local isEndless = actText:find("Endless", 1, true) ~= nil
+		local isStoryScreen = (bk == "Story") or (not isClanWar and not isEndless and not Helpers.IsRaidPlace() and not Helpers.IsBossPlace() and bk ~= "Dungeon" and bk ~= "Pvp" and actText:match("^Act%s+%d+") ~= nil)
 
-		-- Defeat in Story -> replay until Victory before advancing
-		if bk == "Story" and not isVictory then
+		-- Defeat -> replay stage immediately
+		if not isVictory and not isClanWar then
 			Loops.lastNextAt = os.clock()
 			local okR, resR, errR = Net.Invoke(remote, "Replay")
 			if okR and resR ~= false then
 				Loops._nextEndHandled = true
 				Helpers.CloseResultsUI()
-				logAction("NEXT", "เล่นไม่ผ่าน -> เล่นซ้ำ (Replay) จนกว่าจะผ่าน", true)
+				logAction("NEXT", "แพ้ -> เล่นด่านซ้ำ (Replay) ทันที", true)
 				Loops.GoHome("NEXT")
 			else
 				logAction("NEXT", "เล่นซ้ำไม่สำเร็จ: " .. tostring(errR or resR), false)
@@ -2339,22 +2368,32 @@ local function main()
 		end
 
 		-- End of world (Act 8 Victory): advance to next World Act 1
-		if bk == "Story" and isVictory then
+		if isStoryScreen and isVictory then
 			local nextWorldTarget = Helpers.FindNextStoryWorld(endScreen)
 			if nextWorldTarget then
 				Loops.lastNextAt = os.clock()
-				local okQ, resQ = Net.Invoke(remote, "Quit")
+				local okQ, resQ, errQ = Net.Invoke(remote, "Quit")
 				if okQ and resQ ~= false then
 					Loops._nextEndHandled = true
 					Helpers.CloseResultsUI()
 					task.wait(0.25)
+					local waitUntil = os.clock() + 2.5
+					while LocalPlayer:GetAttribute("InBattle") == true and os.clock() < waitUntil do
+						task.wait(0.15)
+					end
 					local okS, resS, errS = Net.Invoke(remote, "StartStory", nextWorldTarget)
+					if not okS or resS == false then
+						task.wait(0.5)
+						okS, resS, errS = Net.Invoke(remote, "StartStory", nextWorldTarget)
+					end
 					if okS and resS ~= false then
-						logAction("NEXT", string.format("จบโลกแล้ว -> ข้ามไป %s Act %d (%s)", nextWorldTarget.world, nextWorldTarget.level, nextWorldTarget.difficulty), true)
+						logAction("NEXT", string.format("จบ Act 8 แล้ว -> ข้ามไป %s Act %d (%s)", nextWorldTarget.world, nextWorldTarget.level, nextWorldTarget.difficulty), true)
 						Loops.GoHome("NEXT")
 					else
 						logAction("NEXT", "ข้ามโลกถัดไปไม่สำเร็จ: " .. tostring(errS or resS), false)
 					end
+				else
+					logAction("NEXT", "ออกจากด่านเพื่อข้ามโลกไม่สำเร็จ: " .. tostring(errQ or resQ), false)
 				end
 			end
 		end
@@ -2362,7 +2401,7 @@ local function main()
 
 	function Loops.StartAutoNextStage()
 		if Core.Flags.AutoNextStage then
-			Core:Loop("AutoNextStage", "AutoNextStage", 0.8, Loops.AutoNextStageTick)
+			Core:Loop("AutoNextStage", "AutoNextStage", 0.5, Loops.AutoNextStageTick)
 		end
 	end
 
