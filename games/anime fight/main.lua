@@ -732,6 +732,27 @@ local function main()
 		end
 	end
 
+	function Helpers.IsStoryVictory(endScreen): boolean
+		if not endScreen then return false end
+		local titleLbl = endScreen:FindFirstChild("Title", true)
+		if titleLbl and titleLbl:IsA("TextLabel") then
+			local txt = tostring(titleLbl.Text or ""):gsub("<[^>]+>", ""):upper()
+			if txt:find("VICTORY", 1, true) ~= nil then
+				return true
+			end
+			if txt:find("DEFEAT", 1, true) ~= nil or txt:find("FAIL", 1, true) ~= nil or txt:find("LOSE", 1, true) ~= nil then
+				return false
+			end
+		end
+		local left = endScreen:FindFirstChild("Left")
+		local buttons = left and left:FindFirstChild("Buttons")
+		local nextBtn = buttons and buttons:FindFirstChild("Next")
+		if nextBtn and nextBtn:IsA("GuiObject") and nextBtn.Visible then
+			return true
+		end
+		return false
+	end
+
 	function Helpers.FindNextStoryWorld(endScreen)
 		local storyCfg = Helpers.GetStoryConfig()
 		if not (storyCfg and type(storyCfg.Worlds) == "table") then return nil end
@@ -752,9 +773,26 @@ local function main()
 		local nextWorld = storyCfg.Worlds[curIdx + 1]
 		if not (type(nextWorld) == "table" and nextWorld.Id) then return nil end
 
-		local diffId = "Easy"
-		if curDiffText:find("HARD", 1, true) then
+		local diffId = tostring(Core.Flags.StoryDifficulty or "Easy")
+		local matchedDiff = nil
+		for _, d in ipairs(Helpers.GetStoryDifficulties()) do
+			local did = tostring(d.id or "")
+			local dname = tostring(d.name or did):upper()
+			if did ~= "" and (curDiffText:find(did:upper(), 1, true) or curDiffText:find(dname, 1, true)) then
+				matchedDiff = did
+				break
+			end
+		end
+		if matchedDiff then
+			diffId = matchedDiff
+		elseif curDiffText:find("GODLY", 1, true) then
+			diffId = "Godly"
+		elseif curDiffText:find("IMPOSSIBLE", 1, true) then
+			diffId = "Impossible"
+		elseif curDiffText:find("HARD", 1, true) then
 			diffId = "Hard"
+		elseif curDiffText:find("EASY", 1, true) then
+			diffId = "Easy"
 		end
 		return { world = tostring(nextWorld.Id), level = 1, difficulty = diffId }
 	end
@@ -2253,22 +2291,44 @@ local function main()
 			local hasMax, _, canReplace = Helpers.HasMaxLevelTeamUnit(Helpers.Inventory)
 			if hasMax and canReplace then return end
 		end
-		if os.clock() - Loops.lastNextAt < 3 then return end
 		local pg = LocalPlayer:FindFirstChild("PlayerGui")
 		local results = pg and pg:FindFirstChild("Results")
 		local endScreen = results and results:FindFirstChild("EndScreen")
-		if not (endScreen and endScreen:IsA("GuiObject") and endScreen.Visible) then return end
+		if not (endScreen and endScreen:IsA("GuiObject") and endScreen.Visible) then
+			Loops._nextEndHandled = false
+			return
+		end
+		if Loops._nextEndHandled then return end
+		if os.clock() - Loops.lastNextAt < 3 then return end
 
 		local remote = Net.Remote("BattleRequest")
 		if not remote then return end
 
+		local isVictory = Helpers.IsStoryVictory(endScreen)
 		local left = endScreen:FindFirstChild("Left")
 		local buttons = left and left:FindFirstChild("Buttons")
 		local nextBtn = buttons and buttons:FindFirstChild("Next")
-		if nextBtn and nextBtn:IsA("GuiObject") and nextBtn.Visible then
+
+		-- Defeat in Story -> replay until Victory before advancing
+		if bk == "Story" and not isVictory then
+			Loops.lastNextAt = os.clock()
+			local okR, resR, errR = Net.Invoke(remote, "Replay")
+			if okR and resR ~= false then
+				Loops._nextEndHandled = true
+				Helpers.CloseResultsUI()
+				logAction("NEXT", "เล่นไม่ผ่าน -> เล่นซ้ำ (Replay) จนกว่าจะผ่าน", true)
+				Loops.GoHome("NEXT")
+			else
+				logAction("NEXT", "เล่นซ้ำไม่สำเร็จ: " .. tostring(errR or resR), false)
+			end
+			return
+		end
+
+		if isVictory and nextBtn and nextBtn:IsA("GuiObject") and nextBtn.Visible then
 			Loops.lastNextAt = os.clock()
 			local ok, res, err = Net.Invoke(remote, "NextAct")
 			if ok and res ~= false then
+				Loops._nextEndHandled = true
 				Helpers.CloseResultsUI()
 				logAction("NEXT", "ส่งคำสั่งเล่นด่านถัดไป (NextAct) สำเร็จ", true)
 				Loops.GoHome("NEXT")
@@ -2279,23 +2339,21 @@ local function main()
 		end
 
 		-- End of world (Act 8 Victory): advance to next World Act 1
-		if bk == "Story" then
-			local titleLbl = endScreen:FindFirstChild("Title", true)
-			if titleLbl and titleLbl:IsA("TextLabel") and titleLbl.Text == "VICTORY!" then
-				local nextWorldTarget = Helpers.FindNextStoryWorld(endScreen)
-				if nextWorldTarget then
-					Loops.lastNextAt = os.clock()
-					local okQ, resQ = Net.Invoke(remote, "Quit")
-					if okQ and resQ ~= false then
-						Helpers.CloseResultsUI()
-						task.wait(0.25)
-						local okS, resS, errS = Net.Invoke(remote, "StartStory", nextWorldTarget)
-						if okS and resS ~= false then
-							logAction("NEXT", string.format("จบโลกแล้ว -> ข้ามไป %s Act %d (%s)", nextWorldTarget.world, nextWorldTarget.level, nextWorldTarget.difficulty), true)
-							Loops.GoHome("NEXT")
-						else
-							logAction("NEXT", "ข้ามโลกถัดไปไม่สำเร็จ: " .. tostring(errS or resS), false)
-						end
+		if bk == "Story" and isVictory then
+			local nextWorldTarget = Helpers.FindNextStoryWorld(endScreen)
+			if nextWorldTarget then
+				Loops.lastNextAt = os.clock()
+				local okQ, resQ = Net.Invoke(remote, "Quit")
+				if okQ and resQ ~= false then
+					Loops._nextEndHandled = true
+					Helpers.CloseResultsUI()
+					task.wait(0.25)
+					local okS, resS, errS = Net.Invoke(remote, "StartStory", nextWorldTarget)
+					if okS and resS ~= false then
+						logAction("NEXT", string.format("จบโลกแล้ว -> ข้ามไป %s Act %d (%s)", nextWorldTarget.world, nextWorldTarget.level, nextWorldTarget.difficulty), true)
+						Loops.GoHome("NEXT")
+					else
+						logAction("NEXT", "ข้ามโลกถัดไปไม่สำเร็จ: " .. tostring(errS or resS), false)
 					end
 				end
 			end
@@ -2311,12 +2369,23 @@ local function main()
 	function Loops.AutoStoryTick()
 		local now = os.clock()
 		if Core.Flags.AutoDungeon or Core.Busy or Loops.battleBusy or Core:InTransition() or now < (Loops.battleCooldownUntil or 0) then return end
-		if now - Loops.lastStoryAt < 2 then return end
 		if Helpers.IsRaidPlace() or Helpers.IsBossPlace() then return end
 		local battleReq = Net.Remote("BattleRequest")
 		if not battleReq then return end
 
-		if Helpers.Inventory == nil then
+		local pg = LocalPlayer:FindFirstChild("PlayerGui")
+		local results = pg and pg:FindFirstChild("Results")
+		local endScreen = results and results:FindFirstChild("EndScreen")
+		local endVisible = endScreen and endScreen:IsA("GuiObject") and endScreen.Visible
+		if not endVisible then
+			Loops._storyEndHandled = false
+			Loops._storyInvRequested = false
+		end
+
+		if now - Loops.lastStoryAt < 2 then return end
+
+		if Helpers.Inventory == nil or (endVisible and not Loops._storyInvRequested) then
+			if endVisible then Loops._storyInvRequested = true end
 			local reqInv = Net.Remote("RequestInventory")
 			if reqInv and reqInv:IsA("RemoteEvent") then
 				pcall(function() reqInv:FireServer() end)
@@ -2333,11 +2402,6 @@ local function main()
 
 		local target = Helpers.ResolveStoryTarget(worldId, actNum, diffId)
 
-		local pg = LocalPlayer:FindFirstChild("PlayerGui")
-		local results = pg and pg:FindFirstChild("Results")
-		local endScreen = results and results:FindFirstChild("EndScreen")
-		local endVisible = endScreen and endScreen:IsA("GuiObject") and endScreen.Visible
-
 		if Core.Flags.AutoSwapMaxUnits and type(Helpers.Inventory) == "table" then
 			local hasMax, maxName, canReplace = Helpers.HasMaxLevelTeamUnit(Helpers.Inventory)
 			if hasMax then
@@ -2350,6 +2414,7 @@ local function main()
 					Loops.lastStoryAt = os.clock()
 					local okQ, resQ = Net.Invoke(battleReq, "Quit")
 					if okQ and resQ ~= false then
+						Loops._storyEndHandled = true
 						Helpers.CloseResultsUI()
 						logAction("STORY", string.format("พบตัวละครเวลตัน (%s) -> ออกจากด่านเพื่อเปลี่ยนตัว", tostring(maxName)), true)
 					end
@@ -2371,26 +2436,32 @@ local function main()
 		end
 
 		if endVisible then
+			if Loops._storyEndHandled then return end
 			Loops.lastStoryAt = os.clock()
-			local titleLbl = endScreen:FindFirstChild("Title", true)
-			local isVictory = titleLbl and titleLbl:IsA("TextLabel") and titleLbl.Text == "VICTORY!"
+			local isVictory = Helpers.IsStoryVictory(endScreen)
 			local lastWasUnlock = type(Loops._lastStory) == "table" and Loops._lastStory.autoUnlock == true
 
 			if Core.Flags.AutoNextStage and isVictory and not lastWasUnlock and not target.autoUnlock then
 				local nextIdx = qIdx + 1
 				if nextIdx <= #queue then
-					Loops._storyQueueIdx = nextIdx
 					local nextStage = queue[nextIdx]
 					local left = endScreen:FindFirstChild("Left")
 					local buttons = left and left:FindFirstChild("Buttons")
 					local nextBtn = buttons and buttons:FindFirstChild("Next")
-					local canFastNext = nextBtn and nextBtn:IsA("GuiObject") and nextBtn.Visible
+					local curMatches = type(Loops._lastStory) ~= "table"
+						or (Loops._lastStory.world == curStage.world
+							and Loops._lastStory.level == curStage.level
+							and Loops._lastStory.difficulty == curStage.difficulty)
+					local canFastNext = curMatches
+						and nextBtn and nextBtn:IsA("GuiObject") and nextBtn.Visible
 						and nextStage.world == curStage.world
 						and nextStage.level == (curStage.level + 1)
 						and nextStage.difficulty == curStage.difficulty
 					if canFastNext then
 						local ok, res, err = Net.Invoke(battleReq, "NextAct")
 						if ok and res ~= false then
+							Loops._storyQueueIdx = nextIdx
+							Loops._storyEndHandled = true
 							Helpers.CloseResultsUI()
 							Loops._lastStory = { world = nextStage.world, level = nextStage.level, difficulty = nextStage.difficulty, autoUnlock = false }
 							logAction("STORY", string.format("ด่านถัดไป (%d/%d): %s Act %d (%s)", nextIdx, #queue, nextStage.world, nextStage.level, nextStage.difficulty), true)
@@ -2401,6 +2472,8 @@ local function main()
 					else
 						local ok, res, err = Net.Invoke(battleReq, "Quit")
 						if ok and res ~= false then
+							Loops._storyQueueIdx = nextIdx
+							Loops._storyEndHandled = true
 							Helpers.CloseResultsUI()
 							logAction("STORY", string.format("เปลี่ยนไปด่านถัดไป (%d/%d): %s Act %d (%s)", nextIdx, #queue, nextStage.world, nextStage.level, nextStage.difficulty), true)
 						else
@@ -2410,33 +2483,45 @@ local function main()
 				else
 					local ok, res, err = Net.Invoke(battleReq, "Quit")
 					if ok and res ~= false then
+						Loops._storyEndHandled = true
 						Helpers.CloseResultsUI()
-					end
-					if Core.Flags.AutoReplay then
-						Loops._storyQueueIdx = 1
-						logAction("STORY", string.format("ลงครบ %d ด่านแล้ว -> วนกลับด่านแรกใหม่", #queue), true)
+						if Core.Flags.AutoReplay then
+							Loops._storyQueueIdx = 1
+							logAction("STORY", string.format("ลงครบ %d ด่านแล้ว -> วนกลับด่านแรกใหม่", #queue), true)
+						else
+							Loops._storyQueueIdx = 1
+							Config.Set("AutoStory", false)
+							if Core._syncToggle then pcall(Core._syncToggle, "AutoStory") end
+							logAction("STORY", string.format("ลงครบทุกด่านในคิวแล้ว (%d ด่าน) -> หยุด Auto Story", #queue), true)
+						end
 					else
-						Loops._storyQueueIdx = 1
-						Config.Set("AutoStory", false)
-						if Core._syncToggle then pcall(Core._syncToggle, "AutoStory") end
-						logAction("STORY", string.format("ลงครบทุกด่านในคิวแล้ว (%d ด่าน) -> หยุด Auto Story", #queue), true)
+						logAction("STORY", "ออกจากหน้าสรุปผลไม่สำเร็จ: " .. tostring(err or res), false)
 					end
 				end
 				return
 			end
 
-			local sameStage = LocalPlayer:GetAttribute("BattleKind") == "Story"
-				and type(Loops._lastStory) == "table"
-				and not Loops._lastStory.autoUnlock
-				and not target.autoUnlock
+			local isStoryKind = LocalPlayer:GetAttribute("BattleKind") == "Story"
+			local lastMatchesTarget = type(Loops._lastStory) == "table"
 				and Loops._lastStory.world == target.world
 				and Loops._lastStory.level == target.level
 				and Loops._lastStory.difficulty == target.difficulty
-			if sameStage then
+			local canReplayDefeat = (not isVictory) and isStoryKind and (Loops._lastStory == nil or lastMatchesTarget)
+			local sameStage = isStoryKind
+				and lastMatchesTarget
+				and not lastWasUnlock
+				and not target.autoUnlock
+
+			if canReplayDefeat or sameStage then
 				local ok, res, err = Net.Invoke(battleReq, "Replay")
 				if ok and res ~= false then
+					Loops._storyEndHandled = true
 					Helpers.CloseResultsUI()
-					logAction("STORY", string.format("เล่นซ้ำ (%d/%d) %s Act %d (%s)", qIdx, #queue, target.world, target.level, target.difficulty), true)
+					if not isVictory then
+						logAction("STORY", string.format("เล่นไม่ผ่าน -> เล่นซ้ำ (%d/%d) %s Act %d (%s)", qIdx, #queue, target.world, target.level, target.difficulty), true)
+					else
+						logAction("STORY", string.format("เล่นซ้ำ (%d/%d) %s Act %d (%s)", qIdx, #queue, target.world, target.level, target.difficulty), true)
+					end
 					Loops.GoHome("STORY")
 				else
 					logAction("STORY", "เล่นซ้ำด่านเนื้อเรื่องไม่สำเร็จ: " .. tostring(err or res), false)
@@ -2444,6 +2529,7 @@ local function main()
 			else
 				local ok, res, err = Net.Invoke(battleReq, "Quit")
 				if ok and res ~= false then
+					Loops._storyEndHandled = true
 					Helpers.CloseResultsUI()
 					logAction("STORY", "ออกจากหน้าสรุปผลเพื่อเข้าด่านเป้าหมายถัดไป", true)
 				else
@@ -6173,6 +6259,9 @@ local function main()
 								task.defer(Loops.TryRaidReplay, true)
 							end
 						else
+							Loops._storyEndHandled = false
+							Loops._storyInvRequested = false
+							Loops._nextEndHandled = false
 							if Helpers.IsBossPlace() then
 								Loops.ResetBossReplayState()
 							elseif Helpers.IsRaidPlace() then
