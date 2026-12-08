@@ -1,0 +1,3228 @@
+{
+  "meta": {
+    "source": "ReplicatedStorage.Modules.Gameplay.StoryConfig (Live Dump)",
+    "totalWorlds": 8,
+    "totalActs": 64,
+    "godlyEnemyGearPower": {
+      "Wave1": 1634,
+      "BossWave": 1733
+    },
+    "godlyEnemyGearPool": {
+      "Weapon": [
+        "ShadowLongsword",
+        "InfernoKatana"
+      ],
+      "Clothing": [
+        "EmperorCape"
+      ],
+      "Hat_BossElite": [
+        "StrawHat"
+      ]
+    },
+    "world8HiddenScales": {
+      "StoryHiddenScale": 3.4,
+      "StoryHiddenScaleBoss": 4,
+      "StoryBossBulk": 5,
+      "StoryHiddenScaleByAct": [
+        3.1,
+        3.225,
+        3.35,
+        3.475,
+        3.6,
+        3.725,
+        3.85,
+        4
+      ]
+    }
+  },
+  "worlds": [
+    {
+      "id": "World_1",
+      "name": "Shrine Grounds",
+      "acts": [
+        {
+          "boss": "Zenitsa",
+          "name": "Shrine Path",
+          "act": 1,
+          "scale": 1.105395799513,
+          "waves": [
+            [
+              "Zenitsa",
+              "Zenitsa"
+            ],
+            [
+              "Lucy",
+              "Zenitsa"
+            ],
+            [
+              "Zenitsa",
+              "Zenitsa"
+            ],
+            [
+              "Lucy",
+              "Zenitsa"
+            ],
+            [
+              "Zenitsa",
+              "Zenitsa"
+            ],
+            [
+              "Zenitsa",
+              "Zenitsa",
+              "Boss"
+            ]
+          ],
+          "recPower": 31360000,
+          "coins": 12000000
+        },
+        {
+          "boss": "Noruto",
+          "name": "Fox Den",
+          "act": 2,
+          "scale": 1.0760247811012,
+          "waves": [
+            [
+              "Zenitsa",
+              "Noruto"
+            ],
+            [
+              "Lucy",
+              "Zenitsa"
+            ],
+            [
+              "Zenitsa",
+              "Noruto"
+            ],
+            [
+              "Lucy",
+              "Zenitsa"
+            ],
+            [
+              "Zenitsa",
+              "Noruto"
+            ],
+            [
+              "Lucy",
+              "Zenitsa"
+            ],
+            [
+              "Zenitsa",
+              "Zenitsa",
+              "Noruto",
+              "Boss"
+            ]
+          ],
+          "recPower": 32217130,
+          "coins": 12144000
+        },
+        {
+          "boss": "Inosake",
+          "name": "Boar Woods",
+          "act": 3,
+          "scale": 0.74284256550762,
+          "waves": [
+            [
+              "Inosake",
+              "Zenitsa"
+            ],
+            [
+              "Lucy",
+              "Tanjeru"
+            ],
+            [
+              "Inosake",
+              "Zenitsa"
+            ],
+            [
+              "Lucy",
+              "Tanjeru"
+            ],
+            [
+              "Inosake",
+              "Zenitsa"
+            ],
+            [
+              "Lucy",
+              "Tanjeru"
+            ],
+            [
+              "Inosake",
+              "Tanjeru",
+              "Zenitsa",
+              "Boss"
+            ]
+          ],
+          "recPower": 33097688,
+          "coins": 12289728
+        },
+        {
+          "boss": "Tanjeru",
+          "name": "Sun Steps",
+          "act": 4,
+          "scale": 1.1114624922034,
+          "waves": [
+            [
+              "Tanjeru",
+              "Tanjeru"
+            ],
+            [
+              "Tanjeru",
+              "Zenitsa",
+              "Tanjeru"
+            ],
+            [
+              "Tanjeru",
+              "Tanjeru"
+            ],
+            [
+              "Tanjeru",
+              "Zenitsa",
+              "Tanjeru"
+            ],
+            [
+              "Tanjeru",
+              "Tanjeru"
+            ],
+            [
+              "Tanjeru",
+              "Zenitsa",
+              "Tanjeru"
+            ],
+            [
+              "Tanjeru",
+              "Tanjeru"
+            ],
+            [
+              "Roshii",
+              "Tanjeru",
+              "Tanjeru",
+              "Boss"
+            ]
+          ],
+          "recPower": 34002314,
+          "coins": 12437205
+        },
+        {
+          "boss": "Roshii",
+          "name": "Hidden Grove",
+          "act": 5,
+          "scale": 1.1651344683611,
+          "waves": [
+            [
+              "Noruto",
+              "Zenitsa"
+            ],
+            [
+              "Noruto",
+              "Noruto",
+              "Lucy"
+            ],
+            [
+              "Roshii",
+              "Noruto",
+              "Zenitsa"
+            ],
+            [
+              "Noruto",
+              "Zenitsa"
+            ],
+            [
+              "Noruto",
+              "Noruto",
+              "Lucy"
+            ],
+            [
+              "Roshii",
+              "Noruto",
+              "Zenitsa"
+            ],
+            [
+              "Noruto",
+              "Zenitsa"
+            ],
+            [
+              "Itadoro",
+              "Noruto",
+              "Zenitsa",
+              "Boss"
+            ]
+          ],
+          "recPower": 34931664,
+          "coins": 12586451
+        },
+        {
+          "boss": "Itadoro",
+          "name": "Cursed Gate",
+          "act": 6,
+          "scale": 0.86271892256923,
+          "waves": [
+            [
+              "Itadoro",
+              "Lucy"
+            ],
+            [
+              "Inosake",
+              "Tanjeru",
+              "Roshii"
+            ],
+            [
+              "Itadoro",
+              "Zenitsa",
+              "Tanjeru"
+            ],
+            [
+              "Itadoro",
+              "Lucy"
+            ],
+            [
+              "Inosake",
+              "Tanjeru",
+              "Roshii"
+            ],
+            [
+              "Itadoro",
+              "Zenitsa",
+              "Tanjeru"
+            ],
+            [
+              "Itadoro",
+              "Lucy"
+            ],
+            [
+              "Inosake",
+              "Tanjeru",
+              "Roshii"
+            ],
+            [
+              "Inosake",
+              "Itadoro",
+              "Noruto",
+              "Tanjeru",
+              "Boss"
+            ]
+          ],
+          "recPower": 35886416,
+          "coins": 12737489
+        },
+        {
+          "boss": "Lucy",
+          "name": "Thunder Ridge",
+          "act": 7,
+          "scale": 1.2640953131337,
+          "waves": [
+            [
+              "Zenitsa",
+              "Zenitsa",
+              "Tanjeru"
+            ],
+            [
+              "Roshii",
+              "Tanjeru",
+              "Zenitsa",
+              "Noruto"
+            ],
+            [
+              "Itadoro",
+              "Inosake",
+              "Tanjeru"
+            ],
+            [
+              "Zenitsa",
+              "Zenitsa",
+              "Tanjeru"
+            ],
+            [
+              "Roshii",
+              "Tanjeru",
+              "Zenitsa",
+              "Noruto"
+            ],
+            [
+              "Itadoro",
+              "Inosake",
+              "Tanjeru"
+            ],
+            [
+              "Zenitsa",
+              "Zenitsa",
+              "Tanjeru"
+            ],
+            [
+              "Roshii",
+              "Tanjeru",
+              "Zenitsa",
+              "Noruto"
+            ],
+            [
+              "Zenitsa",
+              "Tanjeru",
+              "Tanjeru",
+              "Roshii",
+              "Boss"
+            ]
+          ],
+          "recPower": 36867262,
+          "coins": 12890338
+        },
+        {
+          "boss": true,
+          "name": "Shrine Guardian",
+          "act": 8,
+          "scale": 1.3511451085858,
+          "waves": [
+            [
+              "Zenitsa",
+              "Lucy"
+            ],
+            [
+              "Tanjeru",
+              "Noruto",
+              "Zenitsa"
+            ],
+            [
+              "Inosake",
+              "Tanjeru",
+              "Roshii"
+            ],
+            [
+              "Itadoro",
+              "Zenitsa",
+              "Tanjeru",
+              "Noruto"
+            ],
+            [
+              "Zenitsa",
+              "Lucy"
+            ],
+            [
+              "Tanjeru",
+              "Noruto",
+              "Zenitsa"
+            ],
+            [
+              "Inosake",
+              "Tanjeru",
+              "Roshii"
+            ],
+            [
+              "Itadoro",
+              "Zenitsa",
+              "Tanjeru",
+              "Noruto"
+            ],
+            [
+              "Zenitsa",
+              "Lucy"
+            ],
+            [
+              "Boss",
+              "Lucy",
+              "Tanjeru"
+            ]
+          ],
+          "recPower": 37874918,
+          "coins": 13045023
+        }
+      ]
+    },
+    {
+      "id": "World_2",
+      "name": "Jade Palace",
+      "acts": [
+        {
+          "boss": "Maky",
+          "name": "Lancer's Steps",
+          "act": 1,
+          "scale": 0.77356550121523,
+          "waves": [
+            [
+              "Maky",
+              "Maky"
+            ],
+            [
+              "Baruca",
+              "Maky"
+            ],
+            [
+              "Maky",
+              "Maky"
+            ],
+            [
+              "Baruca",
+              "Maky"
+            ],
+            [
+              "Maky",
+              "Maky"
+            ],
+            [
+              "Maky",
+              "Maky",
+              "Boss"
+            ]
+          ],
+          "recPower": 38910114,
+          "coins": 13201563
+        },
+        {
+          "boss": "Sakuro",
+          "name": "Medic Garden",
+          "act": 2,
+          "scale": 0.86239987587639,
+          "waves": [
+            [
+              "Maky",
+              "Sakuro"
+            ],
+            [
+              "Baruca",
+              "Maky"
+            ],
+            [
+              "Maky",
+              "Sakuro"
+            ],
+            [
+              "Baruca",
+              "Maky"
+            ],
+            [
+              "Maky",
+              "Sakuro"
+            ],
+            [
+              "Baruca",
+              "Maky"
+            ],
+            [
+              "Maky",
+              "Maky",
+              "Sakuro",
+              "Boss"
+            ]
+          ],
+          "recPower": 39973605,
+          "coins": 13359982
+        },
+        {
+          "boss": "Baruca",
+          "name": "Ice Gate",
+          "act": 3,
+          "scale": 0.72978404254998,
+          "waves": [
+            [
+              "Baruca",
+              "Maky"
+            ],
+            [
+              "Baruca",
+              "Sasoke"
+            ],
+            [
+              "Baruca",
+              "Maky"
+            ],
+            [
+              "Baruca",
+              "Sasoke"
+            ],
+            [
+              "Baruca",
+              "Maky"
+            ],
+            [
+              "Baruca",
+              "Sasoke"
+            ],
+            [
+              "Baruca",
+              "Sasoke",
+              "Maky",
+              "Boss"
+            ]
+          ],
+          "recPower": 41066162,
+          "coins": 13520301
+        },
+        {
+          "boss": "Sasoke",
+          "name": "Avenger's Hall",
+          "act": 4,
+          "scale": 0.92114120985812,
+          "waves": [
+            [
+              "Sasoke",
+              "Sasoke"
+            ],
+            [
+              "Sasoke",
+              "Maky",
+              "Sasoke"
+            ],
+            [
+              "Sasoke",
+              "Sasoke"
+            ],
+            [
+              "Sasoke",
+              "Maky",
+              "Sasoke"
+            ],
+            [
+              "Sasoke",
+              "Sasoke"
+            ],
+            [
+              "Sasoke",
+              "Maky",
+              "Sasoke"
+            ],
+            [
+              "Sasoke",
+              "Sasoke"
+            ],
+            [
+              "Noruto (Sage)",
+              "Sasoke",
+              "Sasoke",
+              "Boss"
+            ]
+          ],
+          "recPower": 42188582,
+          "coins": 13682545
+        },
+        {
+          "boss": "Noruto (Sage)",
+          "name": "Toad Court",
+          "act": 5,
+          "scale": 0.82806305344591,
+          "waves": [
+            [
+              "Sakuro",
+              "Maky"
+            ],
+            [
+              "Sakuro",
+              "Sakuro",
+              "Baruca"
+            ],
+            [
+              "Noruto (Sage)",
+              "Sakuro",
+              "Maky"
+            ],
+            [
+              "Sakuro",
+              "Maky"
+            ],
+            [
+              "Sakuro",
+              "Sakuro",
+              "Baruca"
+            ],
+            [
+              "Noruto (Sage)",
+              "Sakuro",
+              "Maky"
+            ],
+            [
+              "Sakuro",
+              "Maky"
+            ],
+            [
+              "Gocu (Super)",
+              "Sakuro",
+              "Maky",
+              "Boss"
+            ]
+          ],
+          "recPower": 43341679,
+          "coins": 13846735
+        },
+        {
+          "boss": "Gocu (Super)",
+          "name": "Frozen Bridge",
+          "act": 6,
+          "scale": 0.67368510823519,
+          "waves": [
+            [
+              "Gocu (Super)",
+              "Baruca"
+            ],
+            [
+              "Baruca",
+              "Cha-In (Off Duty)",
+              "Noruto (Sage)"
+            ],
+            [
+              "Gocu (Super)",
+              "Maky",
+              "Cha-In (Off Duty)"
+            ],
+            [
+              "Gocu (Super)",
+              "Baruca"
+            ],
+            [
+              "Baruca",
+              "Cha-In (Off Duty)",
+              "Noruto (Sage)"
+            ],
+            [
+              "Gocu (Super)",
+              "Maky",
+              "Cha-In (Off Duty)"
+            ],
+            [
+              "Gocu (Super)",
+              "Baruca"
+            ],
+            [
+              "Baruca",
+              "Cha-In (Off Duty)",
+              "Noruto (Sage)"
+            ],
+            [
+              "Baruca",
+              "Gocu (Super)",
+              "Sakuro",
+              "Cha-In (Off Duty)",
+              "Boss"
+            ]
+          ],
+          "recPower": 44526293,
+          "coins": 14012896
+        },
+        {
+          "boss": "Cha-In (Off Duty)",
+          "name": "Saint's Path",
+          "act": 7,
+          "scale": 0.93982753701996,
+          "waves": [
+            [
+              "Maky",
+              "Maky",
+              "Cha-In (Off Duty)"
+            ],
+            [
+              "Noruto (Sage)",
+              "Cha-In (Off Duty)",
+              "Maky",
+              "Sakuro"
+            ],
+            [
+              "Gocu (Super)",
+              "Baruca",
+              "Cha-In (Off Duty)"
+            ],
+            [
+              "Maky",
+              "Maky",
+              "Cha-In (Off Duty)"
+            ],
+            [
+              "Noruto (Sage)",
+              "Cha-In (Off Duty)",
+              "Maky",
+              "Sakuro"
+            ],
+            [
+              "Gocu (Super)",
+              "Baruca",
+              "Cha-In (Off Duty)"
+            ],
+            [
+              "Maky",
+              "Maky",
+              "Cha-In (Off Duty)"
+            ],
+            [
+              "Noruto (Sage)",
+              "Cha-In (Off Duty)",
+              "Maky",
+              "Sakuro"
+            ],
+            [
+              "Maky",
+              "Cha-In (Off Duty)",
+              "Cha-In (Off Duty)",
+              "Noruto (Sage)",
+              "Boss"
+            ]
+          ],
+          "recPower": 45743285,
+          "coins": 14181051
+        },
+        {
+          "boss": true,
+          "name": "Jade Throne",
+          "act": 8,
+          "scale": 1.0065311132141,
+          "waves": [
+            [
+              "Maky",
+              "Baruca"
+            ],
+            [
+              "Cha-In (Off Duty)",
+              "Sakuro",
+              "Maky"
+            ],
+            [
+              "Baruca",
+              "Cha-In (Off Duty)",
+              "Noruto (Sage)"
+            ],
+            [
+              "Gocu (Super)",
+              "Maky",
+              "Cha-In (Off Duty)",
+              "Sakuro"
+            ],
+            [
+              "Maky",
+              "Baruca"
+            ],
+            [
+              "Cha-In (Off Duty)",
+              "Sakuro",
+              "Maky"
+            ],
+            [
+              "Baruca",
+              "Cha-In (Off Duty)",
+              "Noruto (Sage)"
+            ],
+            [
+              "Gocu (Super)",
+              "Maky",
+              "Cha-In (Off Duty)",
+              "Sakuro"
+            ],
+            [
+              "Maky",
+              "Baruca"
+            ],
+            [
+              "Boss",
+              "Baruca",
+              "Cha-In (Off Duty)"
+            ]
+          ],
+          "recPower": 46993539,
+          "coins": 14351224
+        }
+      ]
+    },
+    {
+      "id": "World_3",
+      "name": "Raijin Storm",
+      "acts": [
+        {
+          "boss": "Cha-In (Sword Saint)",
+          "name": "Storm Docks",
+          "act": 1,
+          "scale": 0.89206517175686,
+          "waves": [
+            [
+              "Cha-In (Sword Saint)",
+              "Cha-In (Sword Saint)"
+            ],
+            [
+              "Garo",
+              "Cha-In (Sword Saint)"
+            ],
+            [
+              "Cha-In (Sword Saint)",
+              "Cha-In (Sword Saint)"
+            ],
+            [
+              "Garo",
+              "Cha-In (Sword Saint)"
+            ],
+            [
+              "Cha-In (Sword Saint)",
+              "Cha-In (Sword Saint)"
+            ],
+            [
+              "Cha-In (Sword Saint)",
+              "Cha-In (Sword Saint)",
+              "Boss"
+            ]
+          ],
+          "recPower": 48277966,
+          "coins": 14523438
+        },
+        {
+          "boss": "Peine",
+          "name": "Agony Pond",
+          "act": 2,
+          "scale": 0.78557658288396,
+          "waves": [
+            [
+              "Cha-In (Sword Saint)",
+              "Peine"
+            ],
+            [
+              "Garo",
+              "Cha-In (Sword Saint)"
+            ],
+            [
+              "Cha-In (Sword Saint)",
+              "Peine"
+            ],
+            [
+              "Garo",
+              "Cha-In (Sword Saint)"
+            ],
+            [
+              "Cha-In (Sword Saint)",
+              "Peine"
+            ],
+            [
+              "Garo",
+              "Cha-In (Sword Saint)"
+            ],
+            [
+              "Cha-In (Sword Saint)",
+              "Cha-In (Sword Saint)",
+              "Peine",
+              "Boss"
+            ]
+          ],
+          "recPower": 49597498,
+          "coins": 14697720
+        },
+        {
+          "boss": "Garo",
+          "name": "Hunter's Pier",
+          "act": 3,
+          "scale": 0.53972650271924,
+          "waves": [
+            [
+              "Garo",
+              "Cha-In (Sword Saint)"
+            ],
+            [
+              "Garo",
+              "Toju"
+            ],
+            [
+              "Garo",
+              "Cha-In (Sword Saint)"
+            ],
+            [
+              "Garo",
+              "Toju"
+            ],
+            [
+              "Garo",
+              "Cha-In (Sword Saint)"
+            ],
+            [
+              "Garo",
+              "Toju"
+            ],
+            [
+              "Garo",
+              "Toju",
+              "Cha-In (Sword Saint)",
+              "Boss"
+            ]
+          ],
+          "recPower": 50953096,
+          "coins": 14874092
+        },
+        {
+          "boss": "Toju",
+          "name": "Sorcerer's Reeds",
+          "act": 4,
+          "scale": 0.73777575534615,
+          "waves": [
+            [
+              "Toju",
+              "Toju"
+            ],
+            [
+              "Toju",
+              "Cha-In (Sword Saint)",
+              "Toju"
+            ],
+            [
+              "Toju",
+              "Toju"
+            ],
+            [
+              "Toju",
+              "Cha-In (Sword Saint)",
+              "Toju"
+            ],
+            [
+              "Toju",
+              "Toju"
+            ],
+            [
+              "Toju",
+              "Cha-In (Sword Saint)",
+              "Toju"
+            ],
+            [
+              "Toju",
+              "Toju"
+            ],
+            [
+              "Itachu",
+              "Toju",
+              "Toju",
+              "Boss"
+            ]
+          ],
+          "recPower": 52345745,
+          "coins": 15052581
+        },
+        {
+          "boss": "Itachu",
+          "name": "Crow's Nest",
+          "act": 5,
+          "scale": 0.52614160651765,
+          "waves": [
+            [
+              "Peine",
+              "Cha-In (Sword Saint)"
+            ],
+            [
+              "Peine",
+              "Peine",
+              "Garo"
+            ],
+            [
+              "Itachu",
+              "Peine",
+              "Cha-In (Sword Saint)"
+            ],
+            [
+              "Peine",
+              "Cha-In (Sword Saint)"
+            ],
+            [
+              "Peine",
+              "Peine",
+              "Garo"
+            ],
+            [
+              "Itachu",
+              "Peine",
+              "Cha-In (Sword Saint)"
+            ],
+            [
+              "Peine",
+              "Cha-In (Sword Saint)"
+            ],
+            [
+              "Katakuro",
+              "Peine",
+              "Cha-In (Sword Saint)",
+              "Boss"
+            ]
+          ],
+          "recPower": 53776458,
+          "coins": 15233212
+        },
+        {
+          "boss": "Katakuro",
+          "name": "Mochi Isle",
+          "act": 6,
+          "scale": 0.29785644032843,
+          "waves": [
+            [
+              "Katakuro",
+              "Garo"
+            ],
+            [
+              "Garo",
+              "Jin Mor",
+              "Itachu"
+            ],
+            [
+              "Katakuro",
+              "Cha-In (Sword Saint)",
+              "Jin Mor"
+            ],
+            [
+              "Katakuro",
+              "Garo"
+            ],
+            [
+              "Garo",
+              "Jin Mor",
+              "Itachu"
+            ],
+            [
+              "Katakuro",
+              "Cha-In (Sword Saint)",
+              "Jin Mor"
+            ],
+            [
+              "Katakuro",
+              "Garo"
+            ],
+            [
+              "Garo",
+              "Jin Mor",
+              "Itachu"
+            ],
+            [
+              "Garo",
+              "Katakuro",
+              "Peine",
+              "Jin Mor",
+              "Boss"
+            ]
+          ],
+          "recPower": 55246275,
+          "coins": 15416011
+        },
+        {
+          "boss": "Jin Mor",
+          "name": "Ace's Wake",
+          "act": 7,
+          "scale": 0.45574205419507,
+          "waves": [
+            [
+              "Cha-In (Sword Saint)",
+              "Cha-In (Sword Saint)",
+              "Jin Mor"
+            ],
+            [
+              "Itachu",
+              "Jin Mor",
+              "Cha-In (Sword Saint)",
+              "Peine"
+            ],
+            [
+              "Katakuro",
+              "Garo",
+              "Jin Mor"
+            ],
+            [
+              "Cha-In (Sword Saint)",
+              "Cha-In (Sword Saint)",
+              "Jin Mor"
+            ],
+            [
+              "Itachu",
+              "Jin Mor",
+              "Cha-In (Sword Saint)",
+              "Peine"
+            ],
+            [
+              "Katakuro",
+              "Garo",
+              "Jin Mor"
+            ],
+            [
+              "Cha-In (Sword Saint)",
+              "Cha-In (Sword Saint)",
+              "Jin Mor"
+            ],
+            [
+              "Itachu",
+              "Jin Mor",
+              "Cha-In (Sword Saint)",
+              "Peine"
+            ],
+            [
+              "Cha-In (Sword Saint)",
+              "Jin Mor",
+              "Jin Mor",
+              "Itachu",
+              "Boss"
+            ]
+          ],
+          "recPower": 56756265,
+          "coins": 15601003
+        },
+        {
+          "boss": true,
+          "name": "Eye of Raijin",
+          "act": 8,
+          "scale": 0.32266344717494,
+          "waves": [
+            [
+              "Cha-In (Sword Saint)",
+              "Garo"
+            ],
+            [
+              "Jin Mor",
+              "Peine",
+              "Cha-In (Sword Saint)"
+            ],
+            [
+              "Garo",
+              "Jin Mor",
+              "Itachu"
+            ],
+            [
+              "Katakuro",
+              "Cha-In (Sword Saint)",
+              "Jin Mor",
+              "Peine"
+            ],
+            [
+              "Cha-In (Sword Saint)",
+              "Garo"
+            ],
+            [
+              "Jin Mor",
+              "Peine",
+              "Cha-In (Sword Saint)"
+            ],
+            [
+              "Garo",
+              "Jin Mor",
+              "Itachu"
+            ],
+            [
+              "Katakuro",
+              "Cha-In (Sword Saint)",
+              "Jin Mor",
+              "Peine"
+            ],
+            [
+              "Cha-In (Sword Saint)",
+              "Garo"
+            ],
+            [
+              "Boss",
+              "Garo",
+              "Jin Mor"
+            ]
+          ],
+          "recPower": 58307526,
+          "coins": 15788215
+        }
+      ]
+    },
+    {
+      "id": "World_4",
+      "name": "Divine Sanctum",
+      "acts": [
+        {
+          "boss": "Denjo",
+          "name": "Cloud Steps",
+          "act": 1,
+          "scale": 0.90450523847855,
+          "waves": [
+            [
+              "Denjo",
+              "Denjo"
+            ],
+            [
+              "Ant",
+              "Denjo"
+            ],
+            [
+              "Denjo",
+              "Denjo"
+            ],
+            [
+              "Ant",
+              "Denjo"
+            ],
+            [
+              "Denjo",
+              "Denjo"
+            ],
+            [
+              "Denjo",
+              "Denjo",
+              "Boss"
+            ]
+          ],
+          "recPower": 59901186,
+          "coins": 15977674
+        },
+        {
+          "boss": "Lelouche",
+          "name": "Emperor's Court",
+          "act": 2,
+          "scale": 0.98557909784146,
+          "waves": [
+            [
+              "Denjo",
+              "Lelouche"
+            ],
+            [
+              "Ant",
+              "Denjo"
+            ],
+            [
+              "Denjo",
+              "Denjo",
+              "Lelouche"
+            ],
+            [
+              "Denjo",
+              "Lelouche"
+            ],
+            [
+              "Ant",
+              "Denjo"
+            ],
+            [
+              "Denjo",
+              "Lelouche"
+            ],
+            [
+              "Denjo",
+              "Denjo",
+              "Lelouche",
+              "Boss"
+            ]
+          ],
+          "recPower": 61538404,
+          "coins": 16169406
+        },
+        {
+          "boss": "Ant",
+          "name": "Ant Hill",
+          "act": 3,
+          "scale": 0.53391861458418,
+          "waves": [
+            [
+              "Ant",
+              "Denjo"
+            ],
+            [
+              "Ant",
+              "GreyBeard"
+            ],
+            [
+              "Ant",
+              "GreyBeard",
+              "Denjo"
+            ],
+            [
+              "Ant",
+              "Denjo"
+            ],
+            [
+              "Ant",
+              "GreyBeard"
+            ],
+            [
+              "Ant",
+              "Denjo"
+            ],
+            [
+              "Ant",
+              "GreyBeard",
+              "Denjo",
+              "Boss"
+            ]
+          ],
+          "recPower": 63220370,
+          "coins": 16363439
+        },
+        {
+          "boss": "GreyBeard",
+          "name": "Celestial Way",
+          "act": 4,
+          "scale": 0.79441407447306,
+          "waves": [
+            [
+              "GreyBeard",
+              "GreyBeard"
+            ],
+            [
+              "GreyBeard",
+              "Denjo",
+              "GreyBeard"
+            ],
+            [
+              "Bird Guy",
+              "GreyBeard",
+              "GreyBeard"
+            ],
+            [
+              "GreyBeard",
+              "GreyBeard"
+            ],
+            [
+              "GreyBeard",
+              "Denjo",
+              "GreyBeard"
+            ],
+            [
+              "Bird Guy",
+              "GreyBeard",
+              "GreyBeard"
+            ],
+            [
+              "GreyBeard",
+              "GreyBeard"
+            ],
+            [
+              "GreyBeard",
+              "GreyBeard",
+              "Boss"
+            ]
+          ],
+          "recPower": 64948308,
+          "coins": 16559800
+        },
+        {
+          "boss": "Bird Guy",
+          "name": "Healer's Rest",
+          "act": 5,
+          "scale": 0.69106738759806,
+          "waves": [
+            [
+              "Lelouche",
+              "Denjo"
+            ],
+            [
+              "Lelouche",
+              "Lelouche",
+              "Ant"
+            ],
+            [
+              "Bird Guy",
+              "Lelouche",
+              "Denjo"
+            ],
+            [
+              "Cel (Perfect)",
+              "Lelouche",
+              "Denjo"
+            ],
+            [
+              "Lelouche",
+              "Denjo"
+            ],
+            [
+              "Lelouche",
+              "Lelouche",
+              "Ant"
+            ],
+            [
+              "Bird Guy",
+              "Lelouche",
+              "Denjo"
+            ],
+            [
+              "Cel (Perfect)",
+              "Lelouche",
+              "Denjo",
+              "Boss"
+            ]
+          ],
+          "recPower": 66723474,
+          "coins": 16758517
+        },
+        {
+          "boss": "Cel (Perfect)",
+          "name": "Android Vault",
+          "act": 6,
+          "scale": 0.52634382311878,
+          "waves": [
+            [
+              "Cel (Perfect)",
+              "Ant"
+            ],
+            [
+              "Ant",
+              "Celeste",
+              "Bird Guy"
+            ],
+            [
+              "Cel (Perfect)",
+              "Denjo",
+              "Celeste"
+            ],
+            [
+              "Ant",
+              "Cel (Perfect)",
+              "Lelouche",
+              "Celeste"
+            ],
+            [
+              "Cel (Perfect)",
+              "Ant"
+            ],
+            [
+              "Ant",
+              "Celeste",
+              "Bird Guy"
+            ],
+            [
+              "Cel (Perfect)",
+              "Denjo",
+              "Celeste"
+            ],
+            [
+              "Ant",
+              "Cel (Perfect)",
+              "Lelouche",
+              "Celeste"
+            ],
+            [
+              "Cel (Perfect)",
+              "Ant",
+              "Boss"
+            ]
+          ],
+          "recPower": 68547159,
+          "coins": 16959620
+        },
+        {
+          "boss": "Celeste",
+          "name": "Captain's Deck",
+          "act": 7,
+          "scale": 0.5388147124623,
+          "waves": [
+            [
+              "Denjo",
+              "Denjo",
+              "Celeste"
+            ],
+            [
+              "Bird Guy",
+              "Celeste",
+              "Denjo",
+              "Lelouche"
+            ],
+            [
+              "Cel (Perfect)",
+              "Ant",
+              "Celeste"
+            ],
+            [
+              "Denjo",
+              "Celeste",
+              "Celeste",
+              "Bird Guy"
+            ],
+            [
+              "Denjo",
+              "Denjo",
+              "Celeste"
+            ],
+            [
+              "Bird Guy",
+              "Celeste",
+              "Denjo",
+              "Lelouche"
+            ],
+            [
+              "Cel (Perfect)",
+              "Ant",
+              "Celeste"
+            ],
+            [
+              "Denjo",
+              "Celeste",
+              "Celeste",
+              "Bird Guy"
+            ],
+            [
+              "Denjo",
+              "Denjo",
+              "Celeste",
+              "Boss"
+            ]
+          ],
+          "recPower": 70420688,
+          "coins": 17163135
+        },
+        {
+          "boss": true,
+          "name": "Divine Throne",
+          "act": 8,
+          "scale": 0.28454160721979,
+          "waves": [
+            [
+              "Denjo",
+              "Ant"
+            ],
+            [
+              "Celeste",
+              "Lelouche",
+              "Denjo"
+            ],
+            [
+              "Ant",
+              "Celeste",
+              "Bird Guy"
+            ],
+            [
+              "Cel (Perfect)",
+              "Denjo",
+              "Celeste",
+              "Lelouche"
+            ],
+            [
+              "Denjo",
+              "Ant"
+            ],
+            [
+              "Celeste",
+              "Lelouche",
+              "Denjo"
+            ],
+            [
+              "Ant",
+              "Celeste",
+              "Bird Guy"
+            ],
+            [
+              "Cel (Perfect)",
+              "Denjo",
+              "Celeste",
+              "Lelouche"
+            ],
+            [
+              "Denjo",
+              "Ant"
+            ],
+            [
+              "Boss",
+              "Ant",
+              "Celeste"
+            ]
+          ],
+          "recPower": 72345425,
+          "coins": 17369093
+        }
+      ]
+    },
+    {
+      "id": "World_5",
+      "worldBoss": "Sukana",
+      "name": "Oni Realm",
+      "acts": [
+        {
+          "boss": "Rengaku",
+          "name": "Blazing Gate",
+          "act": 1,
+          "scale": 0.14679811970504,
+          "waves": [
+            [
+              "Rengaku",
+              "Rengaku"
+            ],
+            [
+              "Gear 4",
+              "Rengaku"
+            ],
+            [
+              "Rengaku",
+              "Rengaku"
+            ],
+            [
+              "Gear 4",
+              "Rengaku"
+            ],
+            [
+              "Rengaku",
+              "Rengaku"
+            ],
+            [
+              "Rengaku",
+              "Rengaku",
+              "Boss"
+            ]
+          ],
+          "recPower": 74322769,
+          "coins": 17577522
+        },
+        {
+          "boss": "The Warld",
+          "name": "Guardian Garden",
+          "act": 2,
+          "scale": 0.15474542006538,
+          "waves": [
+            [
+              "Rengaku",
+              "The Warld"
+            ],
+            [
+              "Gear 4",
+              "Rengaku"
+            ],
+            [
+              "Rengaku",
+              "Rengaku",
+              "The Warld"
+            ],
+            [
+              "Rengaku",
+              "The Warld"
+            ],
+            [
+              "Gear 4",
+              "Rengaku"
+            ],
+            [
+              "Rengaku",
+              "The Warld"
+            ],
+            [
+              "Rengaku",
+              "Rengaku",
+              "The Warld",
+              "Boss"
+            ]
+          ],
+          "recPower": 76354157,
+          "coins": 17788452
+        },
+        {
+          "boss": "Gear 4",
+          "name": "Bounce Pit",
+          "act": 3,
+          "scale": 0.058024186360584,
+          "waves": [
+            [
+              "Gear 4",
+              "Rengaku"
+            ],
+            [
+              "Gear 4",
+              "Gocu (Instinct)"
+            ],
+            [
+              "Gear 4",
+              "Gocu (Instinct)",
+              "Rengaku"
+            ],
+            [
+              "Gear 4",
+              "Rengaku"
+            ],
+            [
+              "Gear 4",
+              "Gocu (Instinct)"
+            ],
+            [
+              "Gear 4",
+              "Rengaku"
+            ],
+            [
+              "Gear 4",
+              "Gocu (Instinct)",
+              "Rengaku",
+              "Boss"
+            ]
+          ],
+          "recPower": 78441067,
+          "coins": 18001914
+        },
+        {
+          "boss": "Gocu (Instinct)",
+          "name": "Instinct Hollow",
+          "act": 4,
+          "scale": 0.095549943929436,
+          "waves": [
+            [
+              "Gocu (Instinct)",
+              "Gocu (Instinct)"
+            ],
+            [
+              "Gocu (Instinct)",
+              "Rengaku",
+              "Gocu (Instinct)"
+            ],
+            [
+              "King Crimsen",
+              "Gocu (Instinct)",
+              "Gocu (Instinct)"
+            ],
+            [
+              "Gocu (Instinct)",
+              "Gocu (Instinct)"
+            ],
+            [
+              "Gocu (Instinct)",
+              "Rengaku",
+              "Gocu (Instinct)"
+            ],
+            [
+              "King Crimsen",
+              "Gocu (Instinct)",
+              "Gocu (Instinct)"
+            ],
+            [
+              "Gocu (Instinct)",
+              "Gocu (Instinct)"
+            ],
+            [
+              "Gocu (Instinct)",
+              "Gocu (Instinct)",
+              "Boss"
+            ]
+          ],
+          "recPower": 80585017,
+          "coins": 18217936
+        },
+        {
+          "boss": "King Crimsen",
+          "name": "Time Rift",
+          "act": 5,
+          "scale": 0.11964334038515,
+          "waves": [
+            [
+              "The Warld",
+              "Rengaku"
+            ],
+            [
+              "The Warld",
+              "The Warld",
+              "Gear 4"
+            ],
+            [
+              "King Crimsen",
+              "The Warld",
+              "Rengaku"
+            ],
+            [
+              "Noruto (Six Paths)",
+              "The Warld",
+              "Rengaku"
+            ],
+            [
+              "The Warld",
+              "Rengaku"
+            ],
+            [
+              "The Warld",
+              "The Warld",
+              "Gear 4"
+            ],
+            [
+              "King Crimsen",
+              "The Warld",
+              "Rengaku"
+            ],
+            [
+              "Noruto (Six Paths)",
+              "The Warld",
+              "Rengaku",
+              "Boss"
+            ]
+          ],
+          "recPower": 82787565,
+          "coins": 18436552
+        },
+        {
+          "boss": "Noruto (Six Paths)",
+          "name": "Noruto (Six Paths)",
+          "act": 6,
+          "scale": 0.094958637254426,
+          "waves": [
+            [
+              "Noruto (Six Paths)",
+              "Gear 4"
+            ],
+            [
+              "Gear 4",
+              "Sung Jinwo (Monarch)",
+              "King Crimsen"
+            ],
+            [
+              "Noruto (Six Paths)",
+              "Rengaku",
+              "Sung Jinwo (Monarch)"
+            ],
+            [
+              "Gear 4",
+              "Noruto (Six Paths)",
+              "The Warld",
+              "Sung Jinwo (Monarch)"
+            ],
+            [
+              "Noruto (Six Paths)",
+              "Gear 4"
+            ],
+            [
+              "Gear 4",
+              "Sung Jinwo (Monarch)",
+              "King Crimsen"
+            ],
+            [
+              "Noruto (Six Paths)",
+              "Rengaku",
+              "Sung Jinwo (Monarch)"
+            ],
+            [
+              "Gear 4",
+              "Noruto (Six Paths)",
+              "The Warld",
+              "Sung Jinwo (Monarch)"
+            ],
+            [
+              "Noruto (Six Paths)",
+              "Gear 4",
+              "Boss"
+            ]
+          ],
+          "recPower": 85050313,
+          "coins": 18657790
+        },
+        {
+          "boss": "Sung Jinwo (Monarch)",
+          "name": "Monarch's Walk",
+          "act": 7,
+          "scale": 0.096621134957663,
+          "waves": [
+            [
+              "Rengaku",
+              "Rengaku",
+              "Sung Jinwo (Monarch)"
+            ],
+            [
+              "King Crimsen",
+              "Sung Jinwo (Monarch)",
+              "Rengaku",
+              "The Warld"
+            ],
+            [
+              "Noruto (Six Paths)",
+              "Gear 4",
+              "Sung Jinwo (Monarch)"
+            ],
+            [
+              "Rengaku",
+              "Sung Jinwo (Monarch)",
+              "Sung Jinwo (Monarch)",
+              "King Crimsen"
+            ],
+            [
+              "Rengaku",
+              "Rengaku",
+              "Sung Jinwo (Monarch)"
+            ],
+            [
+              "King Crimsen",
+              "Sung Jinwo (Monarch)",
+              "Rengaku",
+              "The Warld"
+            ],
+            [
+              "Noruto (Six Paths)",
+              "Gear 4",
+              "Sung Jinwo (Monarch)"
+            ],
+            [
+              "Rengaku",
+              "Sung Jinwo (Monarch)",
+              "Sung Jinwo (Monarch)",
+              "King Crimsen"
+            ],
+            [
+              "Rengaku",
+              "Rengaku",
+              "Sung Jinwo (Monarch)",
+              "Boss"
+            ]
+          ],
+          "recPower": 87374906,
+          "coins": 18881684
+        },
+        {
+          "boss": "Sukana",
+          "name": "Sukana",
+          "act": 8,
+          "scale": 0.076072608282433,
+          "waves": [
+            [
+              "Rengaku",
+              "Gear 4"
+            ],
+            [
+              "Sung Jinwo (Monarch)",
+              "The Warld",
+              "Rengaku"
+            ],
+            [
+              "Gear 4",
+              "Sung Jinwo (Monarch)",
+              "King Crimsen"
+            ],
+            [
+              "Noruto (Six Paths)",
+              "Rengaku",
+              "Sung Jinwo (Monarch)",
+              "The Warld"
+            ],
+            [
+              "Rengaku",
+              "Gear 4"
+            ],
+            [
+              "Sung Jinwo (Monarch)",
+              "The Warld",
+              "Rengaku"
+            ],
+            [
+              "Gear 4",
+              "Sung Jinwo (Monarch)",
+              "King Crimsen"
+            ],
+            [
+              "Noruto (Six Paths)",
+              "Rengaku",
+              "Sung Jinwo (Monarch)",
+              "The Warld"
+            ],
+            [
+              "Rengaku",
+              "Gear 4"
+            ],
+            [
+              "Boss",
+              "Gear 4",
+              "Sung Jinwo (Monarch)"
+            ]
+          ],
+          "recPower": 89763035,
+          "coins": 19108264
+        }
+      ]
+    },
+    {
+      "id": "World_6",
+      "worldBoss": "Joy Boy",
+      "name": "Blood Moon",
+      "acts": [
+        {
+          "boss": "Blossom",
+          "name": "Flower Wind Gate",
+          "act": 1,
+          "scale": 0.11351549155573,
+          "waves": [
+            [
+              "Blossom",
+              "Blossom"
+            ],
+            [
+              "Lamillion",
+              "Blossom"
+            ],
+            [
+              "Blossom",
+              "Blossom"
+            ],
+            [
+              "Lamillion",
+              "Blossom"
+            ],
+            [
+              "Blossom",
+              "Blossom"
+            ],
+            [
+              "Blossom",
+              "Blossom",
+              "Boss"
+            ]
+          ],
+          "recPower": 92216437,
+          "coins": 19337563
+        },
+        {
+          "boss": "Gujo",
+          "name": "Infinity Shrine",
+          "act": 2,
+          "scale": 0.11481011349895,
+          "waves": [
+            [
+              "Blossom",
+              "Gujo"
+            ],
+            [
+              "Lamillion",
+              "Blossom"
+            ],
+            [
+              "Blossom",
+              "Blossom",
+              "Gujo"
+            ],
+            [
+              "Blossom",
+              "Gujo"
+            ],
+            [
+              "Lamillion",
+              "Blossom"
+            ],
+            [
+              "Blossom",
+              "Gujo"
+            ],
+            [
+              "Blossom",
+              "Blossom",
+              "Gujo",
+              "Boss"
+            ]
+          ],
+          "recPower": 94736894,
+          "coins": 19569614
+        },
+        {
+          "boss": "Lamillion",
+          "name": "Phantom Hall",
+          "act": 3,
+          "scale": 0.069671922525984,
+          "waves": [
+            [
+              "Lamillion",
+              "Blossom"
+            ],
+            [
+              "Lamillion",
+              "Bon"
+            ],
+            [
+              "Lamillion",
+              "Bon",
+              "Blossom"
+            ],
+            [
+              "Lamillion",
+              "Blossom"
+            ],
+            [
+              "Lamillion",
+              "Bon"
+            ],
+            [
+              "Lamillion",
+              "Blossom"
+            ],
+            [
+              "Lamillion",
+              "Bon",
+              "Blossom",
+              "Boss"
+            ]
+          ],
+          "recPower": 97326241,
+          "coins": 19804449
+        },
+        {
+          "boss": "Bon",
+          "name": "Jajanken Ridge",
+          "act": 4,
+          "scale": 0.11465218601684,
+          "waves": [
+            [
+              "Bon",
+              "Bon"
+            ],
+            [
+              "Bon",
+              "Blossom",
+              "Bon"
+            ],
+            [
+              "King Crimsen",
+              "Bon",
+              "Bon"
+            ],
+            [
+              "Bon",
+              "Bon"
+            ],
+            [
+              "Bon",
+              "Blossom",
+              "Bon"
+            ],
+            [
+              "King Crimsen",
+              "Bon",
+              "Bon"
+            ],
+            [
+              "Bon",
+              "Bon"
+            ],
+            [
+              "Bon",
+              "Bon",
+              "Boss"
+            ]
+          ],
+          "recPower": 99986360,
+          "coins": 20042103
+        },
+        {
+          "boss": "King Crimsen",
+          "name": "Erased Hour",
+          "act": 5,
+          "scale": 0.1152113834945,
+          "waves": [
+            [
+              "Gujo",
+              "Blossom"
+            ],
+            [
+              "Gujo",
+              "Gujo",
+              "Lamillion"
+            ],
+            [
+              "King Crimsen",
+              "Gujo",
+              "Blossom"
+            ],
+            [
+              "Ant Awakened",
+              "Gujo",
+              "Blossom"
+            ],
+            [
+              "Gujo",
+              "Blossom"
+            ],
+            [
+              "Gujo",
+              "Gujo",
+              "Lamillion"
+            ],
+            [
+              "King Crimsen",
+              "Gujo",
+              "Blossom"
+            ],
+            [
+              "Ant Awakened",
+              "Gujo",
+              "Blossom",
+              "Boss"
+            ]
+          ],
+          "recPower": 102719185,
+          "coins": 20282608
+        },
+        {
+          "boss": "Ant Awakened",
+          "name": "Royal Hive",
+          "act": 6,
+          "scale": 0.078983611194095,
+          "waves": [
+            [
+              "Ant Awakened",
+              "Lamillion"
+            ],
+            [
+              "Lamillion",
+              "Saitamo",
+              "King Crimsen"
+            ],
+            [
+              "Ant Awakened",
+              "Blossom",
+              "Saitamo"
+            ],
+            [
+              "Lamillion",
+              "Ant Awakened",
+              "Gujo",
+              "Saitamo"
+            ],
+            [
+              "Ant Awakened",
+              "Lamillion"
+            ],
+            [
+              "Lamillion",
+              "Saitamo",
+              "King Crimsen"
+            ],
+            [
+              "Ant Awakened",
+              "Blossom",
+              "Saitamo"
+            ],
+            [
+              "Lamillion",
+              "Ant Awakened",
+              "Gujo",
+              "Saitamo"
+            ],
+            [
+              "Ant Awakened",
+              "Lamillion",
+              "Boss"
+            ]
+          ],
+          "recPower": 105526704,
+          "coins": 20525999
+        },
+        {
+          "boss": "Saitamo",
+          "name": "Serious Steps",
+          "act": 7,
+          "scale": 0.18681667557748,
+          "waves": [
+            [
+              "Blossom",
+              "Blossom",
+              "Saitamo"
+            ],
+            [
+              "King Crimsen",
+              "Saitamo",
+              "Blossom",
+              "Gujo"
+            ],
+            [
+              "Ant Awakened",
+              "Lamillion",
+              "Saitamo"
+            ],
+            [
+              "Blossom",
+              "Saitamo",
+              "Saitamo",
+              "King Crimsen"
+            ],
+            [
+              "Blossom",
+              "Blossom",
+              "Saitamo"
+            ],
+            [
+              "King Crimsen",
+              "Saitamo",
+              "Blossom",
+              "Gujo"
+            ],
+            [
+              "Ant Awakened",
+              "Lamillion",
+              "Saitamo"
+            ],
+            [
+              "Blossom",
+              "Saitamo",
+              "Saitamo",
+              "King Crimsen"
+            ],
+            [
+              "Blossom",
+              "Blossom",
+              "Saitamo",
+              "Boss"
+            ]
+          ],
+          "recPower": 108410957,
+          "coins": 20772311
+        },
+        {
+          "boss": "Joy Boy",
+          "name": "Drums of Liberation",
+          "act": 8,
+          "scale": 0.13433363793652,
+          "waves": [
+            [
+              "Blossom",
+              "Lamillion"
+            ],
+            [
+              "Saitamo",
+              "Gujo",
+              "Blossom"
+            ],
+            [
+              "Lamillion",
+              "Saitamo",
+              "King Crimsen"
+            ],
+            [
+              "Ant Awakened",
+              "Blossom",
+              "Saitamo",
+              "Gujo"
+            ],
+            [
+              "Blossom",
+              "Lamillion"
+            ],
+            [
+              "Saitamo",
+              "Gujo",
+              "Blossom"
+            ],
+            [
+              "Lamillion",
+              "Saitamo",
+              "King Crimsen"
+            ],
+            [
+              "Ant Awakened",
+              "Blossom",
+              "Saitamo",
+              "Gujo"
+            ],
+            [
+              "Blossom",
+              "Lamillion"
+            ],
+            [
+              "Boss",
+              "Lamillion",
+              "Saitamo"
+            ]
+          ],
+          "recPower": 111374043,
+          "coins": 21021579
+        }
+      ]
+    },
+    {
+      "id": "World_7",
+      "worldBoss": "Flame Hero (Hellflame)",
+      "name": "Astral",
+      "acts": [
+        {
+          "boss": "Smash Hero (Full Cowl)",
+          "name": "Starfall Gate",
+          "act": 1,
+          "scale": 0.12547711772893,
+          "waves": [
+            [
+              "Smash Hero (Full Cowl)",
+              "Smash Hero (Full Cowl)"
+            ],
+            [
+              "Knight King (Excalibur)",
+              "Smash Hero (Full Cowl)"
+            ],
+            [
+              "Smash Hero (Full Cowl)",
+              "Smash Hero (Full Cowl)"
+            ],
+            [
+              "Knight King (Excalibur)",
+              "Smash Hero (Full Cowl)"
+            ],
+            [
+              "Smash Hero (Full Cowl)",
+              "Smash Hero (Full Cowl)"
+            ],
+            [
+              "Smash Hero (Full Cowl)",
+              "Smash Hero (Full Cowl)",
+              "Boss"
+            ]
+          ],
+          "recPower": 114418116,
+          "coins": 21273838
+        },
+        {
+          "boss": "Dark Wing (Segunda)",
+          "name": "Hollow Moon Rift",
+          "act": 2,
+          "scale": 0.1176384199256,
+          "waves": [
+            [
+              "Smash Hero (Full Cowl)",
+              "Dark Wing (Segunda)"
+            ],
+            [
+              "Knight King (Excalibur)",
+              "Smash Hero (Full Cowl)"
+            ],
+            [
+              "Smash Hero (Full Cowl)",
+              "Smash Hero (Full Cowl)",
+              "Dark Wing (Segunda)"
+            ],
+            [
+              "Smash Hero (Full Cowl)",
+              "Dark Wing (Segunda)"
+            ],
+            [
+              "Knight King (Excalibur)",
+              "Smash Hero (Full Cowl)"
+            ],
+            [
+              "Smash Hero (Full Cowl)",
+              "Dark Wing (Segunda)"
+            ],
+            [
+              "Smash Hero (Full Cowl)",
+              "Smash Hero (Full Cowl)",
+              "Dark Wing (Segunda)",
+              "Boss"
+            ]
+          ],
+          "recPower": 117545390,
+          "coins": 21529124
+        },
+        {
+          "boss": "Knight King (Excalibur)",
+          "name": "Avalon Steps",
+          "act": 3,
+          "scale": 0.089681110201986,
+          "waves": [
+            [
+              "Knight King (Excalibur)",
+              "Smash Hero (Full Cowl)"
+            ],
+            [
+              "Knight King (Excalibur)",
+              "Frost Captain (Bankai)"
+            ],
+            [
+              "Knight King (Excalibur)",
+              "Frost Captain (Bankai)",
+              "Smash Hero (Full Cowl)"
+            ],
+            [
+              "Knight King (Excalibur)",
+              "Smash Hero (Full Cowl)"
+            ],
+            [
+              "Knight King (Excalibur)",
+              "Frost Captain (Bankai)"
+            ],
+            [
+              "Knight King (Excalibur)",
+              "Smash Hero (Full Cowl)"
+            ],
+            [
+              "Knight King (Excalibur)",
+              "Frost Captain (Bankai)",
+              "Smash Hero (Full Cowl)",
+              "Boss"
+            ]
+          ],
+          "recPower": 120758138,
+          "coins": 21787473
+        },
+        {
+          "boss": "Frost Captain (Bankai)",
+          "name": "Frozen Heavens",
+          "act": 4,
+          "scale": 0.15074039190957,
+          "waves": [
+            [
+              "Frost Captain (Bankai)",
+              "Frost Captain (Bankai)"
+            ],
+            [
+              "Frost Captain (Bankai)",
+              "Smash Hero (Full Cowl)",
+              "Frost Captain (Bankai)"
+            ],
+            [
+              "Joy Boy",
+              "Frost Captain (Bankai)",
+              "Frost Captain (Bankai)"
+            ],
+            [
+              "Frost Captain (Bankai)",
+              "Frost Captain (Bankai)"
+            ],
+            [
+              "Frost Captain (Bankai)",
+              "Smash Hero (Full Cowl)",
+              "Frost Captain (Bankai)"
+            ],
+            [
+              "Joy Boy",
+              "Frost Captain (Bankai)",
+              "Frost Captain (Bankai)"
+            ],
+            [
+              "Frost Captain (Bankai)",
+              "Frost Captain (Bankai)"
+            ],
+            [
+              "Frost Captain (Bankai)",
+              "Frost Captain (Bankai)",
+              "Boss"
+            ]
+          ],
+          "recPower": 124058697,
+          "coins": 22048923
+        },
+        {
+          "boss": "Joy Boy",
+          "name": "Nebula Drums",
+          "act": 5,
+          "scale": 0.11421811602648,
+          "waves": [
+            [
+              "Dark Wing (Segunda)",
+              "Smash Hero (Full Cowl)"
+            ],
+            [
+              "Dark Wing (Segunda)",
+              "Dark Wing (Segunda)",
+              "Knight King (Excalibur)"
+            ],
+            [
+              "Joy Boy",
+              "Dark Wing (Segunda)",
+              "Smash Hero (Full Cowl)"
+            ],
+            [
+              "Lamillion",
+              "Dark Wing (Segunda)",
+              "Smash Hero (Full Cowl)"
+            ],
+            [
+              "Dark Wing (Segunda)",
+              "Smash Hero (Full Cowl)"
+            ],
+            [
+              "Dark Wing (Segunda)",
+              "Dark Wing (Segunda)",
+              "Knight King (Excalibur)"
+            ],
+            [
+              "Joy Boy",
+              "Dark Wing (Segunda)",
+              "Smash Hero (Full Cowl)"
+            ],
+            [
+              "Lamillion",
+              "Dark Wing (Segunda)",
+              "Smash Hero (Full Cowl)",
+              "Boss"
+            ]
+          ],
+          "recPower": 127449467,
+          "coins": 22313510
+        },
+        {
+          "boss": "Lamillion",
+          "name": "Phantom Void",
+          "act": 6,
+          "scale": 0.0932541197537,
+          "waves": [
+            [
+              "Lamillion",
+              "Knight King (Excalibur)"
+            ],
+            [
+              "Knight King (Excalibur)",
+              "Hollow Lord (Vasto)",
+              "Joy Boy"
+            ],
+            [
+              "Lamillion",
+              "Smash Hero (Full Cowl)",
+              "Hollow Lord (Vasto)"
+            ],
+            [
+              "Knight King (Excalibur)",
+              "Lamillion",
+              "Dark Wing (Segunda)",
+              "Hollow Lord (Vasto)"
+            ],
+            [
+              "Lamillion",
+              "Knight King (Excalibur)"
+            ],
+            [
+              "Knight King (Excalibur)",
+              "Hollow Lord (Vasto)",
+              "Joy Boy"
+            ],
+            [
+              "Lamillion",
+              "Smash Hero (Full Cowl)",
+              "Hollow Lord (Vasto)"
+            ],
+            [
+              "Knight King (Excalibur)",
+              "Lamillion",
+              "Dark Wing (Segunda)",
+              "Hollow Lord (Vasto)"
+            ],
+            [
+              "Lamillion",
+              "Knight King (Excalibur)",
+              "Boss"
+            ]
+          ],
+          "recPower": 130932913,
+          "coins": 22581272
+        },
+        {
+          "boss": "Hollow Lord (Vasto)",
+          "name": "Vasto Eclipse",
+          "act": 7,
+          "scale": 0.13235083043422,
+          "waves": [
+            [
+              "Smash Hero (Full Cowl)",
+              "Smash Hero (Full Cowl)",
+              "Hollow Lord (Vasto)"
+            ],
+            [
+              "Joy Boy",
+              "Hollow Lord (Vasto)",
+              "Smash Hero (Full Cowl)",
+              "Dark Wing (Segunda)"
+            ],
+            [
+              "Lamillion",
+              "Knight King (Excalibur)",
+              "Hollow Lord (Vasto)"
+            ],
+            [
+              "Smash Hero (Full Cowl)",
+              "Hollow Lord (Vasto)",
+              "Hollow Lord (Vasto)",
+              "Joy Boy"
+            ],
+            [
+              "Smash Hero (Full Cowl)",
+              "Smash Hero (Full Cowl)",
+              "Hollow Lord (Vasto)"
+            ],
+            [
+              "Joy Boy",
+              "Hollow Lord (Vasto)",
+              "Smash Hero (Full Cowl)",
+              "Dark Wing (Segunda)"
+            ],
+            [
+              "Lamillion",
+              "Knight King (Excalibur)",
+              "Hollow Lord (Vasto)"
+            ],
+            [
+              "Smash Hero (Full Cowl)",
+              "Hollow Lord (Vasto)",
+              "Hollow Lord (Vasto)",
+              "Joy Boy"
+            ],
+            [
+              "Smash Hero (Full Cowl)",
+              "Smash Hero (Full Cowl)",
+              "Hollow Lord (Vasto)",
+              "Boss"
+            ]
+          ],
+          "recPower": 134511568,
+          "coins": 22852248
+        },
+        {
+          "boss": "Flame Hero (Hellflame)",
+          "name": "Hellflame Throne",
+          "act": 8,
+          "scale": 0.11623084176394,
+          "waves": [
+            [
+              "Smash Hero (Full Cowl)",
+              "Knight King (Excalibur)"
+            ],
+            [
+              "Hollow Lord (Vasto)",
+              "Dark Wing (Segunda)",
+              "Smash Hero (Full Cowl)"
+            ],
+            [
+              "Knight King (Excalibur)",
+              "Hollow Lord (Vasto)",
+              "Joy Boy"
+            ],
+            [
+              "Lamillion",
+              "Smash Hero (Full Cowl)",
+              "Hollow Lord (Vasto)",
+              "Dark Wing (Segunda)"
+            ],
+            [
+              "Smash Hero (Full Cowl)",
+              "Knight King (Excalibur)"
+            ],
+            [
+              "Hollow Lord (Vasto)",
+              "Dark Wing (Segunda)",
+              "Smash Hero (Full Cowl)"
+            ],
+            [
+              "Knight King (Excalibur)",
+              "Hollow Lord (Vasto)",
+              "Joy Boy"
+            ],
+            [
+              "Lamillion",
+              "Smash Hero (Full Cowl)",
+              "Hollow Lord (Vasto)",
+              "Dark Wing (Segunda)"
+            ],
+            [
+              "Smash Hero (Full Cowl)",
+              "Knight King (Excalibur)"
+            ],
+            [
+              "Boss",
+              "Knight King (Excalibur)",
+              "Hollow Lord (Vasto)"
+            ]
+          ],
+          "recPower": 138188036,
+          "coins": 23126475
+        }
+      ]
+    },
+    {
+      "name": "Solar Blaze",
+      "traits": {
+        "Elite": {
+          "ExecuteImmune": true,
+          "CCImmune": true
+        },
+        "Boss": {
+          "TrueStrike": true,
+          "CCImmune": true,
+          "Wound": 0.5,
+          "ExecuteImmune": true
+        },
+        "Units": {
+          "Shadow Monarch": {
+            "CCImmune": true
+          },
+          "Vigeta": {
+            "CCImmune": true
+          },
+          "DIO": {
+            "TrueStrike": true
+          },
+          "Hollow Lord (Vasto)": {
+            "CCImmune": true
+          },
+          "Gilgamesh": {
+            "Wound": 0.5
+          },
+          "Salter": {
+            "TauntStart": 4,
+            "DamageReduction": 0.15
+          },
+          "Blossom": {
+            "CCImmune": true
+          },
+          "Adult Gon": {
+            "Wound": 0.4,
+            "CCImmune": true
+          },
+          "Salamander (Dragon Force)": {
+            "TrueStrike": true
+          },
+          "Asta": {
+            "TrueStrike": true
+          }
+        }
+      },
+      "id": "World_8",
+      "worldBoss": "Sin of Pride",
+      "acts": [
+        {
+          "boss": "Salamander (Dragon Force)",
+          "name": "Ember Gate",
+          "act": 1,
+          "scale": 0.042040691987436,
+          "waves": [
+            [
+              "Salamander (Dragon Force)",
+              "Salamander (Dragon Force)"
+            ],
+            [
+              "Salter",
+              "Salamander (Dragon Force)"
+            ],
+            [
+              "Salamander (Dragon Force)",
+              "Salamander (Dragon Force)"
+            ],
+            [
+              "Salter",
+              "Salamander (Dragon Force)"
+            ],
+            [
+              "Salamander (Dragon Force)",
+              "Salamander (Dragon Force)"
+            ],
+            [
+              "Salter",
+              "Salamander (Dragon Force)",
+              "Boss"
+            ]
+          ],
+          "recPower": 141964988,
+          "coins": 23403992
+        },
+        {
+          "boss": "Tsunade",
+          "name": "Sunfire Shrine",
+          "act": 2,
+          "scale": 0.052808741542091,
+          "waves": [
+            [
+              "Salamander (Dragon Force)",
+              "Tsunade"
+            ],
+            [
+              "Salter",
+              "Salamander (Dragon Force)"
+            ],
+            [
+              "Salamander (Dragon Force)",
+              "Salamander (Dragon Force)",
+              "Tsunade"
+            ],
+            [
+              "Salamander (Dragon Force)",
+              "Tsunade"
+            ],
+            [
+              "Salter",
+              "Salamander (Dragon Force)"
+            ],
+            [
+              "Salamander (Dragon Force)",
+              "Salamander (Dragon Force)",
+              "Tsunade"
+            ],
+            [
+              "Salamander (Dragon Force)",
+              "Tsunade",
+              "Boss"
+            ]
+          ],
+          "recPower": 145845172,
+          "coins": 23684840
+        },
+        {
+          "boss": "Salter",
+          "name": "Scorched Bastion",
+          "act": 3,
+          "scale": 0.030451032940992,
+          "waves": [
+            [
+              "Salter",
+              "Salamander (Dragon Force)"
+            ],
+            [
+              "Salter",
+              "Gilgamesh"
+            ],
+            [
+              "Salter",
+              "Gilgamesh",
+              "Salamander (Dragon Force)"
+            ],
+            [
+              "Salter",
+              "Salamander (Dragon Force)"
+            ],
+            [
+              "Salter",
+              "Gilgamesh"
+            ],
+            [
+              "Salter",
+              "Gilgamesh",
+              "Salamander (Dragon Force)"
+            ],
+            [
+              "Salter",
+              "Salamander (Dragon Force)",
+              "Boss"
+            ]
+          ],
+          "recPower": 149831410,
+          "coins": 23969058
+        },
+        {
+          "boss": "Gilgamesh",
+          "name": "Frozen Sun",
+          "act": 4,
+          "scale": 0.030945767101541,
+          "waves": [
+            [
+              "Gilgamesh",
+              "Gilgamesh"
+            ],
+            [
+              "Gilgamesh",
+              "Salamander (Dragon Force)",
+              "Gilgamesh"
+            ],
+            [
+              "Vigeta",
+              "Gilgamesh",
+              "Gilgamesh"
+            ],
+            [
+              "Gilgamesh",
+              "Gilgamesh"
+            ],
+            [
+              "Gilgamesh",
+              "Salamander (Dragon Force)",
+              "Gilgamesh"
+            ],
+            [
+              "Vigeta",
+              "Gilgamesh",
+              "Gilgamesh"
+            ],
+            [
+              "Gilgamesh",
+              "Gilgamesh"
+            ],
+            [
+              "Gilgamesh",
+              "Salamander (Dragon Force)",
+              "Gilgamesh",
+              "Boss"
+            ]
+          ],
+          "recPower": 153926599,
+          "coins": 24256687
+        },
+        {
+          "boss": "Vigeta",
+          "name": "Eclipse Spire",
+          "act": 5,
+          "scale": 0.026785430769393,
+          "waves": [
+            [
+              "Tsunade",
+              "Salamander (Dragon Force)"
+            ],
+            [
+              "Tsunade",
+              "Tsunade",
+              "Salter"
+            ],
+            [
+              "Vigeta",
+              "Tsunade",
+              "Salamander (Dragon Force)"
+            ],
+            [
+              "Adult Gon",
+              "Tsunade",
+              "Salamander (Dragon Force)"
+            ],
+            [
+              "Tsunade",
+              "Salamander (Dragon Force)"
+            ],
+            [
+              "Tsunade",
+              "Tsunade",
+              "Salter"
+            ],
+            [
+              "Vigeta",
+              "Tsunade",
+              "Salamander (Dragon Force)"
+            ],
+            [
+              "Adult Gon",
+              "Tsunade",
+              "Salamander (Dragon Force)",
+              "Boss"
+            ]
+          ],
+          "recPower": 158133717,
+          "coins": 24547767
+        },
+        {
+          "boss": "Adult Gon",
+          "name": "Crimson Furnace",
+          "act": 6,
+          "scale": 0.024894039494362,
+          "waves": [
+            [
+              "Adult Gon",
+              "Salter"
+            ],
+            [
+              "Salter",
+              "DIO",
+              "Vigeta"
+            ],
+            [
+              "Adult Gon",
+              "Salamander (Dragon Force)",
+              "DIO"
+            ],
+            [
+              "Salter",
+              "Adult Gon",
+              "Tsunade",
+              "DIO"
+            ],
+            [
+              "Adult Gon",
+              "Salter"
+            ],
+            [
+              "Salter",
+              "DIO",
+              "Vigeta"
+            ],
+            [
+              "Adult Gon",
+              "Salamander (Dragon Force)",
+              "DIO"
+            ],
+            [
+              "Salter",
+              "Adult Gon",
+              "Tsunade",
+              "DIO"
+            ],
+            [
+              "Adult Gon",
+              "Salter",
+              "Boss"
+            ]
+          ],
+          "recPower": 162455825,
+          "coins": 24842340
+        },
+        {
+          "boss": "DIO",
+          "name": "Solar Flare Path",
+          "act": 7,
+          "scale": 0.020598906074875,
+          "waves": [
+            [
+              "Salamander (Dragon Force)",
+              "Salamander (Dragon Force)",
+              "DIO"
+            ],
+            [
+              "Vigeta",
+              "DIO",
+              "Salamander (Dragon Force)",
+              "Tsunade"
+            ],
+            [
+              "Adult Gon",
+              "Salter",
+              "DIO"
+            ],
+            [
+              "Salamander (Dragon Force)",
+              "DIO",
+              "DIO",
+              "Vigeta"
+            ],
+            [
+              "Salamander (Dragon Force)",
+              "Salamander (Dragon Force)",
+              "DIO"
+            ],
+            [
+              "Vigeta",
+              "DIO",
+              "Salamander (Dragon Force)",
+              "Tsunade"
+            ],
+            [
+              "Adult Gon",
+              "Salter",
+              "DIO"
+            ],
+            [
+              "Salamander (Dragon Force)",
+              "DIO",
+              "DIO",
+              "Vigeta"
+            ],
+            [
+              "Salamander (Dragon Force)",
+              "Salamander (Dragon Force)",
+              "DIO",
+              "Boss"
+            ]
+          ],
+          "recPower": 166896064,
+          "coins": 25140449
+        },
+        {
+          "boss": "Sin of Pride",
+          "name": "Throne of the Sun",
+          "act": 8,
+          "scale": 0.018612896602111,
+          "waves": [
+            [
+              "Asta",
+              "Salter"
+            ],
+            [
+              "Hollow Lord (Vasto)",
+              "Blossom",
+              "Asta"
+            ],
+            [
+              "Shadow Monarch",
+              "Salter",
+              "Tsunade"
+            ],
+            [
+              "Hollow Lord (Vasto)",
+              "Shadow Monarch",
+              "Asta",
+              "Tsunade"
+            ],
+            [
+              "Asta",
+              "Salter"
+            ],
+            [
+              "Hollow Lord (Vasto)",
+              "Blossom",
+              "Asta"
+            ],
+            [
+              "Shadow Monarch",
+              "Salter",
+              "Tsunade"
+            ],
+            [
+              "Hollow Lord (Vasto)",
+              "Shadow Monarch",
+              "Asta",
+              "Tsunade"
+            ],
+            [
+              "Asta",
+              "Salter"
+            ],
+            [
+              "Boss",
+              "Asta",
+              "Hollow Lord (Vasto)"
+            ]
+          ],
+          "recPower": 171457664,
+          "coins": 25442134
+        }
+      ],
+      "levelTraits": {
+        "8": {
+          "MagicResist": 0.3
+        }
+      }
+    }
+  ]
+}
