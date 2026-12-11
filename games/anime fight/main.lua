@@ -3672,12 +3672,13 @@ local function main()
 
 		local isBossMode = mode:sub(1, 5) == "Boss_"
 		local isRaidMode = mode:sub(1, 5) == "Raid_"
+		local isPvpMode = mode == "PvP"
 		local isStoryFast = mode == "Story_Fast" or mode == "Raid_SpeedFarm"
-		local needNoDeath = (mode == "Raid_Push" or mode == "Raid_Party4" or mode == "Boss_SungJinwoo" or mode == "Boss_AdultGon" or mode == "Boss_ChainsawMan")
-		local needAntiHeal = (mode == "Boss_ChainsawMan" or mode == "Boss_DIO" or mode == "Raid_Push" or mode == "Raid_Party4")
-		local needAntiCC = (mode == "Boss_DIO" or mode == "PvP")
+		local needNoDeath = (mode == "Raid_Push" or mode == "Raid_Party4" or mode == "Boss_SungJinwoo" or mode == "Boss_AdultGon" or mode == "Boss_ChainsawMan" or isPvpMode)
+		local needAntiHeal = (mode == "Boss_ChainsawMan" or mode == "Boss_DIO" or mode == "Raid_Push" or mode == "Raid_Party4" or isPvpMode)
+		local needAntiCC = (mode == "Boss_DIO" or isPvpMode)
 		local noReviveMode = (mode == "Boss_SaberAlter")
-		local needArmorPierce = (mode == "Boss_SaberAlter")
+		local needArmorPierce = (mode == "Boss_SaberAlter" or isPvpMode)
 
 		-- Real-time gimmick detection for newly patched bosses in BossConfig
 		if isBossMode and mode ~= "Boss_All" then
@@ -3750,6 +3751,51 @@ local function main()
 			table.sort(slots, function(a, b) return a.idx < b.idx end)
 			for _, s in ipairs(slots) do
 				table.insert(targetEntries, profileUnit(s.u))
+			end
+		end
+
+		if #targetEntries == 0 and isPvpMode and type(Helpers.PvpMetaTeams) == "table" then
+			local pvpCfg = Helpers.RequireModule("PvpConfig", "Modules", "Gameplay", "PvpConfig")
+			local maxBudget = (type(pvpCfg) == "table" and tonumber(pvpCfg.Budget)) or 100
+			local scoredByName = {}
+			for _, u in pairs(inv.units) do
+				if type(u) == "table" and u.id and u.name then
+					local p = profileUnit(u)
+					local eqCnt = 0
+					if type(u.equip) == "table" then
+						for _ in pairs(u.equip) do eqCnt += 1 end
+					end
+					p.teamScore = p.basePwr + ((tonumber(u.level) or 1) * 1000) + ((tonumber(u.stars) or 0) * 5000) + (eqCnt * 2000)
+					scoredByName[u.name] = scoredByName[u.name] or {}
+					table.insert(scoredByName[u.name], p)
+				end
+			end
+			for _, list in pairs(scoredByName) do
+				table.sort(list, function(a, b) return a.teamScore > b.teamScore end)
+			end
+			for _, preset in ipairs(Helpers.PvpMetaTeams) do
+				local picked, usedIds, usedCost, okPreset = {}, {}, 0, true
+				for _, uname in ipairs(preset.units or {}) do
+					local cost = Helpers.GetPvpUnitCost(uname, pvpCfg)
+					local cand = nil
+					for _, p in ipairs(scoredByName[uname] or {}) do
+						if not usedIds[p.u.id] then
+							cand = p
+							break
+						end
+					end
+					if not cand or (usedCost + cost) > maxBudget then
+						okPreset = false
+						break
+					end
+					usedIds[cand.u.id] = true
+					usedCost += cost
+					table.insert(picked, cand)
+				end
+				if okPreset and #picked > 0 then
+					targetEntries = picked
+					break
+				end
 			end
 		end
 
@@ -4163,6 +4209,15 @@ local function main()
 								sc += 9800
 							end
 							if c.ps == "AttackSpeed" or c.ps == "DamagePct" or c.ps == "CritChance" then sc += c.pv * 60 end
+						elseif isPvpMode then
+							if teamHas.sunderCount == 0 and f.sunder and f.crit then sc += 15500
+							elseif f.armorPierce then sc += 16000
+							elseif f.stunOrParalyze or c.fx.DoubleStrike then sc += 15200
+							elseif f.lifesteal then sc += 14000
+							elseif f.arrowOfHope and not teamHas.roseprism then sc += 13500
+							elseif f.sunder and f.crit then sc += 12800
+							elseif f.killStack then sc += 12000 end
+							if c.ps == "AttackSpeed" or c.ps == "DamagePct" or c.ps == "CritChance" then sc += c.pv * 65 end
 						else
 							if teamHas.sunderCount == 0 and f.sunder and f.crit then sc += 14500
 							elseif isStoryFast and (f.execute or f.teamAura) then sc += 13800
@@ -4268,6 +4323,10 @@ local function main()
 							elseif f.manaGain then sc += 15000
 							elseif f.manaAfterSkill then sc += 14500
 							elseif f.speedAura and f.teamAura then sc += 13500 end
+						elseif isPvpMode and not teamHas.antiHeal50 and f.antiHeal50 then
+							sc += 16500
+						elseif isPvpMode and f.antiOneShot then
+							sc += 16000
 						elseif needAntiCC and f.antiCC then
 							sc += 15000
 						elseif f.speedAura and f.crit then
@@ -4372,6 +4431,12 @@ local function main()
 							elseif f.manaVeil then sc += 15000
 							elseif f.shield then sc += 12500
 							elseif f.ramp and f.dodge then sc += 11500 end
+						elseif isPvpMode and f.revive and not noReviveMode then
+							sc += 16200
+						elseif isPvpMode and f.parry then
+							sc += 15800
+						elseif isPvpMode and f.antiOneShot and f.reflect then
+							sc += 15400
 						elseif f.ramp and f.dodge then
 							sc += 14800
 						elseif f.parry then
@@ -5221,25 +5286,31 @@ local function main()
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (94/100 | +2.70% Bonus): White Beard (Whole-Map Stun) + Vigito (Shield/Dmg) + Tsunade (Team Heal/Shield/Revive) + Ant Awakened + The Warld
-		{ name = "Team 1 (White Beard + Vigito + Tsunade 94/100)", units = { "White Beard", "Vigito", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Team 2 (94/100 | +2.70% Bonus): Backup when Vigito is banned (White Beard + Chainsaw Anti-Heal)
-		{ name = "Team 2 (White Beard + Chainsaw + Tsunade 94/100)", units = { "White Beard", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Team 3 (94/100 | +2.70% Bonus): Backup when White Beard is banned
-		{ name = "Team 3 (Vigito + Chainsaw + Tsunade 94/100)", units = { "Vigito", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Team 4 (73/100 | +12.15% Bonus): Backup when Tsunade is banned
-		{ name = "Team 4 (White Beard + Vigito + Noruto 73/100)", units = { "White Beard", "Vigito", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
+		-- Team 1 (100/100, All Lv250 Diamond Meta): White Beard (Stun) + Vigito (Shield/Dmg) + Chainsaw Devil (Anti-Heal/Carry) + Knight King (Excalibur) + Joy Boy
+		{ name = "Team 1 (White Beard + Vigito + Chainsaw + Knight King + Joy Boy 100/100)", units = { "White Beard", "Vigito", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Team 2 (94/100 | +2.70% Bonus): White Beard (Whole-Map Stun) + Vigito (Shield/Dmg) + Tsunade (Team Heal/Shield) + Ant Awakened + The Warld
+		{ name = "Team 2 (White Beard + Vigito + Tsunade 94/100)", units = { "White Beard", "Vigito", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Team 3 (94/100 | +2.70% Bonus): Backup when Vigito is banned (White Beard + Chainsaw Anti-Heal)
+		{ name = "Team 3 (White Beard + Chainsaw + Tsunade 94/100)", units = { "White Beard", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Team 4 (94/100 | +2.70% Bonus): Backup when White Beard is banned
+		{ name = "Team 4 (Vigito + Chainsaw + Tsunade 94/100)", units = { "Vigito", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Team 5 (100/100): Backup when White Beard & Tsunade are banned
+		{ name = "Team 5 (Vigito + Chainsaw + Gilgamesh + Knight King + Joy Boy 100/100)", units = { "Vigito", "Chainsaw Devil", "Gilgamesh", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Team 6 (73/100 | +12.15% Bonus): Backup when Tsunade is banned
+		{ name = "Team 6 (White Beard + Vigito + Noruto 73/100)", units = { "White Beard", "Vigito", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
 	}
 
 	Helpers.PvpCounterTeams = {
-		-- Counter 1 (Double Carry + White Beard Stun): Swap Tsunade -> Vigito + Chainsaw Devil alongside White Beard
-		{ name = "Counter 1 (White Beard + Vigito + Chainsaw)", units = { "White Beard", "Vigito", "Chainsaw Devil", "Ant Awakened", "The Warld" } },
-		-- Counter 2 (76/100 | +10.80% Bonus): Double Freeze (The Warld + Gujo) + White Beard + Vigito + Ant
-		{ name = "Counter 2 (White Beard + Double Freeze 76/100)", units = { "White Beard", "Vigito", "Ant Awakened", "The Warld", "Gujo" } },
-		-- Counter 3 (Vigito-Banned Anti-Burst): Double Freeze (The Warld + Gujo) + White Beard + Chainsaw Devil + Ant
-		{ name = "Counter 3 (White Beard + Chainsaw + Double Freeze)", units = { "White Beard", "Chainsaw Devil", "Ant Awakened", "The Warld", "Gujo" } },
-		-- Counter 4 (58/100 | +18.90% Bonus): High-Bonus Recovery with Chainsaw Devil
-		{ name = "Counter 4 (High-Bonus + Chainsaw 58/100)", units = { "Chainsaw Devil", "Knight King (Excalibur)", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
+		-- Counter 1 (100/100): Double Carry + Stun (White Beard + Vigito + Chainsaw + Knight King + Joy Boy)
+		{ name = "Counter 1 (White Beard + Vigito + Chainsaw + Knight King + Joy Boy)", units = { "White Beard", "Vigito", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Counter 2 (94/100): Double Carry + White Beard Stun + Ant + The Warld
+		{ name = "Counter 2 (White Beard + Vigito + Chainsaw + Ant + The Warld)", units = { "White Beard", "Vigito", "Chainsaw Devil", "Ant Awakened", "The Warld" } },
+		-- Counter 3 (76/100 | +10.80% Bonus): Double Freeze (The Warld + Gujo) + White Beard + Vigito + Ant
+		{ name = "Counter 3 (White Beard + Double Freeze 76/100)", units = { "White Beard", "Vigito", "Ant Awakened", "The Warld", "Gujo" } },
+		-- Counter 4 (Vigito-Banned Anti-Burst): Double Freeze (The Warld + Gujo) + White Beard + Chainsaw Devil + Ant
+		{ name = "Counter 4 (White Beard + Chainsaw + Double Freeze)", units = { "White Beard", "Chainsaw Devil", "Ant Awakened", "The Warld", "Gujo" } },
+		-- Counter 5 (58/100 | +18.90% Bonus): High-Bonus Recovery with Chainsaw Devil
+		{ name = "Counter 5 (High-Bonus + Chainsaw 58/100)", units = { "Chainsaw Devil", "Knight King (Excalibur)", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
 	}
 
 	Helpers.PvpRoleBackups = {
