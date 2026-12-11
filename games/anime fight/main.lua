@@ -5330,31 +5330,29 @@ local function main()
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (94/100 | +2.70% Bonus, 1 Fusion = White Beard): Whole-Map Stun + Chainsaw + Hollow Lord (Vasto) Backline Dive + Ant 25% Dmg Redirect + The Warld TimeStop
-		{ name = "Team 1 (White Beard + Chainsaw + Hollow Lord + Ant + The Warld 94/100)", units = { "White Beard", "Chainsaw Devil", "Hollow Lord (Vasto)", "Ant Awakened", "The Warld" } },
-		-- Team 2 (94/100 | +2.70% Bonus, 1 Fusion = Vigito): Backup when White Beard is banned
-		{ name = "Team 2 (Vigito + Chainsaw + Hollow Lord + Ant + The Warld 94/100)", units = { "Vigito", "Chainsaw Devil", "Hollow Lord (Vasto)", "Ant Awakened", "The Warld" } },
-		-- Team 3 (94/100 | +2.70% Bonus, 1 Fusion = White Beard): Sustain variant with Tsunade
-		{ name = "Team 3 (White Beard + Chainsaw + Tsunade + Ant + The Warld 94/100)", units = { "White Beard", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Team 4 (94/100 | +2.70% Bonus, 1 Fusion = Vigito): Sustain variant when White Beard is banned
-		{ name = "Team 4 (Vigito + Chainsaw + Tsunade + Ant + The Warld 94/100)", units = { "Vigito", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Team 5 (100/100, 1 Fusion = White Beard): Backup when Ant/The Warld banned (Salter + Knight King + Joy Boy)
-		{ name = "Team 5 (White Beard + Chainsaw + Salter + Knight King + Joy Boy 100/100)", units = { "White Beard", "Chainsaw Devil", "Salter", "Knight King (Excalibur)", "Joy Boy" } },
-		-- Team 6 (100/100, 0 Fusion): Backup when both White Beard & Vigito are banned
-		{ name = "Team 6 (Chainsaw + Hollow Lord + Salter + Knight King + Joy Boy 100/100)", units = { "Chainsaw Devil", "Hollow Lord (Vasto)", "Salter", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Team 1 (94/100 | +2.70% Bonus, 1 Fusion = Vigito): Vigito (Shield/Dmg) + Chainsaw + Hollow Lord (Vasto) Backline Dive + Ant + The Warld
+		{ name = "Team 1 (Vigito + Chainsaw + Hollow Lord + Ant + The Warld 94/100)", units = { "Vigito", "Chainsaw Devil", "Hollow Lord (Vasto)", "Ant Awakened", "The Warld" } },
+		-- Team 2 (94/100 | +2.70% Bonus, 1 Fusion = Vigito): Sustain variant with Tsunade
+		{ name = "Team 2 (Vigito + Chainsaw + Tsunade + Ant + The Warld 94/100)", units = { "Vigito", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Team 3 (100/100, 1 Fusion = Vigito): Heavy Tank/AoE (Salter + Knight King + Joy Boy)
+		{ name = "Team 3 (Vigito + Chainsaw + Salter + Knight King + Joy Boy 100/100)", units = { "Vigito", "Chainsaw Devil", "Salter", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Team 4 (100/100, 0 Fusion, when Vigito is banned)
+		{ name = "Team 4 (Chainsaw + Hollow Lord + Salter + Knight King + Joy Boy 100/100)", units = { "Chainsaw Devil", "Hollow Lord (Vasto)", "Salter", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Team 5 (94/100 | +2.70% Bonus, 0 Fusion, when Vigito is banned)
+		{ name = "Team 5 (Chainsaw + Salter + Tsunade + Ant + The Warld 94/100)", units = { "Chainsaw Devil", "Salter", "Tsunade", "Ant Awakened", "The Warld" } },
 	}
 
 	Helpers.PvpCounterTeams = {
-		-- Counter 1 (94/100, 1 Fusion = White Beard): Sustain Counter with Tsunade
-		{ name = "Counter 1 (White Beard + Chainsaw + Tsunade + Ant + The Warld 94/100)", units = { "White Beard", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Counter 2 (94/100, 1 Fusion = Vigito): Backline Dive + Vigito Shield
-		{ name = "Counter 2 (Vigito + Chainsaw + Hollow Lord + Ant + The Warld 94/100)", units = { "Vigito", "Chainsaw Devil", "Hollow Lord (Vasto)", "Ant Awakened", "The Warld" } },
-		-- Counter 3 (100/100, 1 Fusion = White Beard): Heavy Burst + Stun (White Beard + Chainsaw + Salter + Knight King + Joy Boy)
-		{ name = "Counter 3 (White Beard + Chainsaw + Salter + Knight King + Joy Boy)", units = { "White Beard", "Chainsaw Devil", "Salter", "Knight King (Excalibur)", "Joy Boy" } },
-		-- Counter 4 (76/100 | +10.80% Bonus, 1 Fusion = White Beard): Double Freeze (The Warld + Gujo) + White Beard + Hollow Lord + Ant
-		{ name = "Counter 4 (White Beard + Hollow Lord + Double Freeze 76/100)", units = { "White Beard", "Hollow Lord (Vasto)", "Ant Awakened", "The Warld", "Gujo" } },
-		-- Counter 5 (58/100 | +18.90% Bonus, 0 Fusion): High-Bonus Recovery with Chainsaw Devil
-		{ name = "Counter 5 (High-Bonus + Chainsaw 58/100)", units = { "Chainsaw Devil", "Knight King (Excalibur)", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
+		-- Counter 1 (94/100, 1 Fusion = Vigito): Sustain Counter with Tsunade
+		{ name = "Counter 1 (Vigito + Chainsaw + Tsunade + Ant + The Warld 94/100)", units = { "Vigito", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Counter 2 (100/100, 1 Fusion = Vigito): Heavy Burst + Tank (Salter + Knight King + Joy Boy)
+		{ name = "Counter 2 (Vigito + Chainsaw + Salter + Knight King + Joy Boy 100/100)", units = { "Vigito", "Chainsaw Devil", "Salter", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Counter 3 (94/100, 1 Fusion = Vigito): Vigito + Resurreccion AoE + Tsunade + Ant + The Warld
+		{ name = "Counter 3 (Vigito + Resurreccion + Tsunade + Ant + The Warld 94/100)", units = { "Vigito", "Resurreccion", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Counter 4 (100/100, 0 Fusion): Vigito-Banned Backline Dive + Salter
+		{ name = "Counter 4 (Chainsaw + Hollow Lord + Salter + Knight King + Joy Boy)", units = { "Chainsaw Devil", "Hollow Lord (Vasto)", "Salter", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Counter 5 (94/100, 0 Fusion): Vigito-Banned Sustain
+		{ name = "Counter 5 (Chainsaw + Resurreccion + Tsunade + Ant + The Warld)", units = { "Chainsaw Devil", "Resurreccion", "Tsunade", "Ant Awakened", "The Warld" } },
 	}
 
 	Helpers.PvpRoleBackups = {
@@ -5363,11 +5361,11 @@ local function main()
 		Carry = {
 			"Vigito",
 			"Chainsaw Devil",
+			"Hollow Lord (Vasto)",
 			"Joy Boy",
 			"Blossom",
 			"Gilgamesh",
 			"Mugetsu",
-			"White Beard",
 			"Resurreccion",
 			"Sin of Pride",
 			"Frost Captain (Bankai)",
@@ -5384,10 +5382,10 @@ local function main()
 	Helpers.PvpFallbackPool = {
 		"Vigito",
 		"Salter",
+		"Hollow Lord (Vasto)",
 		"Gilgamesh",
 		"Chainsaw Devil",
 		"Mugetsu",
-		"White Beard",
 		"Sin of Pride",
 		"Asta",
 		"Joy Boy",
@@ -5586,7 +5584,7 @@ local function main()
 			if type(payload) ~= "table" then return end
 			local t = tostring(payload.t or "")
 			if payload.side then Loops.PvpState.side = tonumber(payload.side) or Loops.PvpState.side end
-			-- Update round win/loss tracking on ANY PvpEvent packet carrying wins (round, roundEnd, pick, etc.)
+			-- Update round win/loss tracking on ANY PvpEvent packet carrying wins or winner
 			if type(payload.wins) == "table" then
 				local mySide = tonumber(LocalPlayer:GetAttribute("PvpSide")) or Loops.PvpState.side or 1
 				local oppSide = 3 - mySide
@@ -5594,18 +5592,21 @@ local function main()
 				local newOpp = tonumber(payload.wins[oppSide]) or tonumber(payload.wins[tostring(oppSide)]) or Loops.PvpState.theirWins
 				if newOpp > Loops.PvpState.theirWins then
 					Loops.PvpState.lostLastRound = true
+					Loops.PvpState.stickCounter = true
 					logAction("PVP", string.format("แพ้รอบนี้ (%d-%d) → รอบหน้าสลับเป็น Counter Team อัตโนมัติ", newMy, newOpp), false)
 				elseif newMy > Loops.PvpState.myWins then
 					Loops.PvpState.lostLastRound = false
 				end
 				Loops.PvpState.myWins = newMy
 				Loops.PvpState.theirWins = newOpp
-			elseif payload.winner ~= nil and t ~= "ended" and t ~= "over" and t ~= "result" then
-				local mySide = tonumber(LocalPlayer:GetAttribute("PvpSide")) or Loops.PvpState.side or 1
-				if tonumber(payload.winner) == (3 - mySide) then
+			end
+			if payload.winner ~= nil and t ~= "ended" and t ~= "over" and t ~= "result" then
+				local mySide = tonumber(payload.side) or tonumber(LocalPlayer:GetAttribute("PvpSide")) or Loops.PvpState.side or 1
+				if tonumber(payload.winner) ~= mySide then
 					Loops.PvpState.lostLastRound = true
+					Loops.PvpState.stickCounter = true
 					logAction("PVP", "แพ้รอบนี้ → รอบหน้าสลับเป็น Counter Team อัตโนมัติ", false)
-				elseif tonumber(payload.winner) == mySide then
+				else
 					Loops.PvpState.lostLastRound = false
 				end
 			end
@@ -5621,6 +5622,8 @@ local function main()
 				Loops.PvpState.lostLastRound = false
 				Loops.PvpState.stickCounter = false
 				Loops.PvpState.lastTeamKey = nil
+				Loops.PvpState.lastRoster = nil
+				Loops.PvpState.pickBusy = false
 				table.clear(Loops.PvpState.banned)
 			elseif t == "queue" or t == "pad" then
 				Loops.PvpState.inQueue = true
@@ -5670,17 +5673,20 @@ local function main()
 				if os.clock() - Loops.PvpState.lastPickAt < 0.5 then return end
 				Loops.PvpState.lastPickAt = os.clock()
 				if payload.side then Loops.PvpState.side = tonumber(payload.side) or Loops.PvpState.side end
+				Loops.PvpState.lastRoster = payload.roster
 				local roster = payload.roster
 				local roundNum = tonumber(payload.round) or 1
 				local useCounter = roundNum >= 2 and (Loops.PvpState.lostLastRound == true or Loops.PvpState.stickCounter == true)
 				if useCounter then Loops.PvpState.stickCounter = true end
+				Loops.PvpState.pickBusy = true
 				task.spawn(function()
 					task.wait(0.05)
-					if not (Core._alive and Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then return end
+					if not (Core._alive and Core.Flags.AutoPvp and Core.Flags.AutoPvpDraft) then Loops.PvpState.pickBusy = false; return end
 					local pvpReq = Net.Remote("PvpRequest")
-					if not (pvpReq and pvpReq:IsA("RemoteFunction")) then return end
+					if not (pvpReq and pvpReq:IsA("RemoteFunction")) then Loops.PvpState.pickBusy = false; return end
 					local ids, label, cost = Helpers.BuildPvpMetaPick(roster, Loops.PvpState.banned, useCounter)
 					if #ids == 0 then
+						Loops.PvpState.pickBusy = false
 						logAction("PVP", "ไม่พบตัวเมต้าในคลังสำหรับ Pick รอบ " .. tostring(roundNum), false)
 						return
 					end
@@ -5688,6 +5694,7 @@ local function main()
 						local ok, res, err = Net.Invoke(pvpReq, "Pick", ids)
 						if ok and res ~= false then
 							Loops.PvpState.pickedDone = true
+							Loops.PvpState.pickBusy = false
 							Loops.MarkPvpReadyLabel("LOCKED IN (WAITING...)")
 							logAction("PVP", string.format("Auto Pick รอบ %d: %s (%d ตัว | Cost %d)", roundNum, label, #ids, cost), true)
 							return
@@ -5698,6 +5705,7 @@ local function main()
 							logAction("PVP", "Auto Pick ไม่สำเร็จ: " .. tostring(err or res), false)
 						end
 					end
+					Loops.PvpState.pickBusy = false
 				end)
 			elseif t == "round" then
 				Loops.PvpState.phase = "round"
@@ -5838,14 +5846,14 @@ local function main()
 							end
 						end)
 						return
-					elseif (headerText:find("PICK", 1, true) or titleText:find("LOCK", 1, true)) and not Loops.PvpState.pickedDone and (nowDraft - Loops.PvpState.lastPickAt) >= 0.65 then
+					elseif (headerText:find("PICK", 1, true) or titleText:find("LOCK", 1, true)) and not Loops.PvpState.pickedDone and not Loops.PvpState.pickBusy and (nowDraft - Loops.PvpState.lastPickAt) >= 0.85 then
 						Loops.PvpState.lastPickAt = nowDraft
 						task.spawn(function()
 							local pvpReq = Net.Remote("PvpRequest")
 							if pvpReq and pvpReq:IsA("RemoteFunction") then
 								local useCounterSync = Loops.PvpState.lostLastRound == true or Loops.PvpState.stickCounter == true
 								if useCounterSync then Loops.PvpState.stickCounter = true end
-								local ids, label, cost = Helpers.BuildPvpMetaPick(nil, Loops.PvpState.banned, useCounterSync)
+								local ids, label, cost = Helpers.BuildPvpMetaPick(Loops.PvpState.lastRoster, Loops.PvpState.banned, useCounterSync)
 								if #ids > 0 then
 									local ok, res = Net.Invoke(pvpReq, "Pick", ids)
 									if ok and res ~= false then
