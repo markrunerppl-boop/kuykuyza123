@@ -4339,6 +4339,14 @@ local function main()
 							elseif f.manaGain then sc += 15000
 							elseif f.manaAfterSkill then sc += 14500
 							elseif f.speedAura and f.teamAura then sc += 13500 end
+						elseif isPvpMode and (entry.isFrontline or not entry.isHealer) then
+							if not teamHas.antiHeal50 and f.antiHeal50 then sc += 16200
+							elseif f.antiOneShot then sc += 16800
+							elseif needAntiCC and f.antiCC then sc += 15000
+							elseif f.speedAura and f.crit then sc += 14500
+							elseif f.lifesteal then sc += 13500 end
+							if c.ps == "HealthPct" then sc += c.pv * 75
+							elseif c.ps == "DamagePct" or c.ps == "ManaGain" then sc += c.pv * 55 end
 						elseif isPvpMode and not teamHas.antiHeal50 and f.antiHeal50 then
 							sc += 16500
 						elseif isPvpMode and f.antiOneShot then
@@ -4447,12 +4455,15 @@ local function main()
 							elseif f.manaVeil then sc += 15000
 							elseif f.shield then sc += 12500
 							elseif f.ramp and f.dodge then sc += 11500 end
-						elseif isPvpMode and f.revive and not noReviveMode then
-							sc += 16200
-						elseif isPvpMode and f.parry then
-							sc += 15800
-						elseif isPvpMode and f.antiOneShot and f.reflect then
-							sc += 15400
+						elseif isPvpMode then
+							if not teamHas.soulGem and f.soulGem and not entry.isHealer then sc += 17500
+							elseif f.revive and not noReviveMode then sc += 16600
+							elseif f.antiOneShot and f.reflect then sc += 16200
+							elseif f.parry then sc += 15800
+							elseif f.dmgReduce and f.teamAura then sc += 15400
+							elseif f.ramp and f.dodge then sc += 14800
+							elseif f.dmgReduce then sc += 14000 end
+							if c.ps == "HealthPct" or c.ps == "Armor" or c.ps == "Dodge" then sc += c.pv * 70 end
 						elseif f.ramp and f.dodge then
 							sc += 14800
 						elseif f.parry then
@@ -5302,29 +5313,29 @@ local function main()
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (100/100, 1 Fusion = Vigito, All Lv250 Diamond): Vigito (Shield/Dmg) + Chainsaw Devil (Anti-Heal) + Gilgamesh + Knight King (Excalibur) + Joy Boy
-		{ name = "Team 1 (Vigito + Chainsaw + Gilgamesh + Knight King + Joy Boy 100/100)", units = { "Vigito", "Chainsaw Devil", "Gilgamesh", "Knight King (Excalibur)", "Joy Boy" } },
-		-- Team 2 (100/100, 1 Fusion = White Beard, when Vigito is banned): White Beard (Stun) + Chainsaw Devil + Gilgamesh + Knight King (Excalibur) + Joy Boy
-		{ name = "Team 2 (White Beard + Chainsaw + Gilgamesh + Knight King + Joy Boy 100/100)", units = { "White Beard", "Chainsaw Devil", "Gilgamesh", "Knight King (Excalibur)", "Joy Boy" } },
-		-- Team 3 (94/100 | +2.70% Bonus, 1 Fusion = Vigito): Vigito + Chainsaw Devil + Tsunade + Ant Awakened + The Warld
-		{ name = "Team 3 (Vigito + Chainsaw + Tsunade 94/100)", units = { "Vigito", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Team 4 (94/100 | +2.70% Bonus, 1 Fusion = White Beard): White Beard + Chainsaw Devil + Tsunade + Ant Awakened + The Warld
-		{ name = "Team 4 (White Beard + Chainsaw + Tsunade 94/100)", units = { "White Beard", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Team 5 (100/100, 0 Fusion, when Vigito & White Beard are banned): Chainsaw Devil + Gilgamesh + Flame Hero (Hellflame) + Knight King (Excalibur) + Joy Boy
-		{ name = "Team 5 (Chainsaw + Gilgamesh + Flame Hero + Knight King + Joy Boy 100/100)", units = { "Chainsaw Devil", "Gilgamesh", "Flame Hero (Hellflame)", "Knight King (Excalibur)", "Joy Boy" } },
-		-- Team 6 (73/100 | +12.15% Bonus, 1 Fusion = Vigito): Backup when Tsunade & Chainsaw are banned
-		{ name = "Team 6 (Vigito + Flame Hero + Noruto 73/100)", units = { "Vigito", "Flame Hero (Hellflame)", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
+		-- Team 1 (94/100 | +2.70% Bonus, 1 Fusion = White Beard): Whole-Map Stun + Chainsaw Anti-Heal/Revive + Tsunade Heal/Shield + Ant 25% Dmg Redirect + The Warld TimeStop
+		{ name = "Team 1 (White Beard + Chainsaw + Tsunade + Ant + The Warld 94/100)", units = { "White Beard", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Team 2 (94/100 | +2.70% Bonus, 1 Fusion = Vigito): Backup when White Beard is banned
+		{ name = "Team 2 (Vigito + Chainsaw + Tsunade + Ant + The Warld 94/100)", units = { "Vigito", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Team 3 (100/100, 1 Fusion = White Beard): Backup when Tsunade is banned (Salter Tank/Taunt/Revive + Knight King + Joy Boy)
+		{ name = "Team 3 (White Beard + Chainsaw + Salter + Knight King + Joy Boy 100/100)", units = { "White Beard", "Chainsaw Devil", "Salter", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Team 4 (100/100, 1 Fusion = Vigito): Backup when White Beard & Tsunade are banned
+		{ name = "Team 4 (Vigito + Chainsaw + Salter + Knight King + Joy Boy 100/100)", units = { "Vigito", "Chainsaw Devil", "Salter", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Team 5 (100/100, 0 Fusion): Backup when both White Beard & Vigito are banned
+		{ name = "Team 5 (Chainsaw + Salter + Resurreccion + Knight King + Joy Boy 100/100)", units = { "Chainsaw Devil", "Salter", "Resurreccion", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Team 6 (94/100 | +2.70% Bonus, 1 Fusion = White Beard): Backup when Chainsaw is banned
+		{ name = "Team 6 (White Beard + Vigito-Free + Salter + Tsunade + Ant + The Warld)", units = { "White Beard", "Salter", "Tsunade", "Ant Awakened", "The Warld" } },
 	}
 
 	Helpers.PvpCounterTeams = {
-		-- Counter 1 (100/100, 1 Fusion = White Beard): Whole-Map Stun + Chainsaw Anti-Heal + Gilgamesh + Knight King + Joy Boy
-		{ name = "Counter 1 (White Beard + Chainsaw + Gilgamesh + Knight King + Joy Boy)", units = { "White Beard", "Chainsaw Devil", "Gilgamesh", "Knight King (Excalibur)", "Joy Boy" } },
-		-- Counter 2 (100/100, 1 Fusion = Vigito): Vigito + Chainsaw + Flame Hero + Knight King + Joy Boy
-		{ name = "Counter 2 (Vigito + Chainsaw + Flame Hero + Knight King + Joy Boy)", units = { "Vigito", "Chainsaw Devil", "Flame Hero (Hellflame)", "Knight King (Excalibur)", "Joy Boy" } },
-		-- Counter 3 (94/100, 1 Fusion = White Beard): White Beard + Chainsaw + Tsunade + Ant + The Warld
-		{ name = "Counter 3 (White Beard + Chainsaw + Tsunade 94/100)", units = { "White Beard", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Counter 4 (76/100 | +10.80% Bonus, 1 Fusion = White Beard): Double Freeze (The Warld + Gujo) + White Beard + Flame Hero + Ant
-		{ name = "Counter 4 (White Beard + Double Freeze 76/100)", units = { "White Beard", "Flame Hero (Hellflame)", "Ant Awakened", "The Warld", "Gujo" } },
+		-- Counter 1 (94/100, 1 Fusion = Vigito): Vigito Shield + Chainsaw Anti-Heal + Tsunade + Ant + The Warld
+		{ name = "Counter 1 (Vigito + Chainsaw + Tsunade + Ant + The Warld 94/100)", units = { "Vigito", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Counter 2 (100/100, 1 Fusion = White Beard): Heavy Burst + Stun (White Beard + Chainsaw + Salter + Knight King + Joy Boy)
+		{ name = "Counter 2 (White Beard + Chainsaw + Salter + Knight King + Joy Boy)", units = { "White Beard", "Chainsaw Devil", "Salter", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Counter 3 (94/100, 1 Fusion = White Beard): White Beard + Resurreccion AoE + Tsunade + Ant + The Warld
+		{ name = "Counter 3 (White Beard + Resurreccion + Tsunade + Ant + The Warld)", units = { "White Beard", "Resurreccion", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Counter 4 (76/100 | +10.80% Bonus, 1 Fusion = White Beard): Double Freeze (The Warld + Gujo) + White Beard + Salter + Ant
+		{ name = "Counter 4 (White Beard + Double Freeze 76/100)", units = { "White Beard", "Salter", "Ant Awakened", "The Warld", "Gujo" } },
 		-- Counter 5 (58/100 | +18.90% Bonus, 0 Fusion): High-Bonus Recovery with Chainsaw Devil
 		{ name = "Counter 5 (High-Bonus + Chainsaw 58/100)", units = { "Chainsaw Devil", "Knight King (Excalibur)", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
 	}
