@@ -3754,6 +3754,18 @@ local function main()
 			end
 		end
 
+		local pvpStd = Helpers.RequireModule("PvpStandard", "Modules", "Gameplay", "PvpStandard")
+		local fusionMax = (type(pvpStd) == "table" and type(pvpStd.FusionMax) == "function" and tonumber(pvpStd.FusionMax())) or 1
+		local function isFusionUnit(uname)
+			if type(pvpStd) == "table" and type(pvpStd.IsFusion) == "function" then
+				local okF, resF = pcall(pvpStd.IsFusion, uname)
+				if okF then return resF == true end
+			end
+			local unitsFolder = ReplicatedStorage:FindFirstChild("Assets") and ReplicatedStorage.Assets:FindFirstChild("Units")
+			local m = unitsFolder and unitsFolder:FindFirstChild(tostring(uname))
+			return m ~= nil and tostring(m:GetAttribute("Rarity")) == "Fusion"
+		end
+
 		if #targetEntries == 0 and isPvpMode and type(Helpers.PvpMetaTeams) == "table" then
 			local pvpCfg = Helpers.RequireModule("PvpConfig", "Modules", "Gameplay", "PvpConfig")
 			local maxBudget = (type(pvpCfg) == "table" and tonumber(pvpCfg.Budget)) or 100
@@ -3774,9 +3786,10 @@ local function main()
 				table.sort(list, function(a, b) return a.teamScore > b.teamScore end)
 			end
 			for _, preset in ipairs(Helpers.PvpMetaTeams) do
-				local picked, usedIds, usedCost, okPreset = {}, {}, 0, true
+				local picked, usedIds, usedCost, fusionCnt, okPreset = {}, {}, 0, 0, true
 				for _, uname in ipairs(preset.units or {}) do
 					local cost = Helpers.GetPvpUnitCost(uname, pvpCfg)
+					local isFus = isFusionUnit(uname)
 					local cand = nil
 					for _, p in ipairs(scoredByName[uname] or {}) do
 						if not usedIds[p.u.id] then
@@ -3784,12 +3797,13 @@ local function main()
 							break
 						end
 					end
-					if not cand or (usedCost + cost) > maxBudget then
+					if not cand or (usedCost + cost) > maxBudget or (isFus and fusionCnt >= fusionMax) then
 						okPreset = false
 						break
 					end
 					usedIds[cand.u.id] = true
 					usedCost += cost
+					if isFus then fusionCnt += 1 end
 					table.insert(picked, cand)
 				end
 				if okPreset and #picked > 0 then
@@ -3822,11 +3836,13 @@ local function main()
 				end
 			end
 			table.sort(scored, function(a, b) return a.teamScore > b.teamScore end)
-			local usedU = {}
+			local usedU, fusionCnt = {}, 0
 			local function pickU(pred)
 				for _, e in ipairs(scored) do
-					if not usedU[e.u.id] and pred(e) then
+					local isFus = isFusionUnit(e.u.name)
+					if not usedU[e.u.id] and (not isFus or fusionCnt < fusionMax) and pred(e) then
 						usedU[e.u.id] = true
+						if isFus then fusionCnt += 1 end
 						table.insert(targetEntries, e)
 						return true
 					end
@@ -5286,30 +5302,30 @@ local function main()
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (100/100, All Lv250 Diamond Meta): White Beard (Stun) + Vigito (Shield/Dmg) + Chainsaw Devil (Anti-Heal/Carry) + Knight King (Excalibur) + Joy Boy
-		{ name = "Team 1 (White Beard + Vigito + Chainsaw + Knight King + Joy Boy 100/100)", units = { "White Beard", "Vigito", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy" } },
-		-- Team 2 (94/100 | +2.70% Bonus): White Beard (Whole-Map Stun) + Vigito (Shield/Dmg) + Tsunade (Team Heal/Shield) + Ant Awakened + The Warld
-		{ name = "Team 2 (White Beard + Vigito + Tsunade 94/100)", units = { "White Beard", "Vigito", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Team 3 (94/100 | +2.70% Bonus): Backup when Vigito is banned (White Beard + Chainsaw Anti-Heal)
-		{ name = "Team 3 (White Beard + Chainsaw + Tsunade 94/100)", units = { "White Beard", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Team 4 (94/100 | +2.70% Bonus): Backup when White Beard is banned
-		{ name = "Team 4 (Vigito + Chainsaw + Tsunade 94/100)", units = { "Vigito", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Team 5 (100/100): Backup when White Beard & Tsunade are banned
-		{ name = "Team 5 (Vigito + Chainsaw + Gilgamesh + Knight King + Joy Boy 100/100)", units = { "Vigito", "Chainsaw Devil", "Gilgamesh", "Knight King (Excalibur)", "Joy Boy" } },
-		-- Team 6 (73/100 | +12.15% Bonus): Backup when Tsunade is banned
-		{ name = "Team 6 (White Beard + Vigito + Noruto 73/100)", units = { "White Beard", "Vigito", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
+		-- Team 1 (100/100, 1 Fusion = Vigito, All Lv250 Diamond): Vigito (Shield/Dmg) + Chainsaw Devil (Anti-Heal) + Gilgamesh + Knight King (Excalibur) + Joy Boy
+		{ name = "Team 1 (Vigito + Chainsaw + Gilgamesh + Knight King + Joy Boy 100/100)", units = { "Vigito", "Chainsaw Devil", "Gilgamesh", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Team 2 (100/100, 1 Fusion = White Beard, when Vigito is banned): White Beard (Stun) + Chainsaw Devil + Gilgamesh + Knight King (Excalibur) + Joy Boy
+		{ name = "Team 2 (White Beard + Chainsaw + Gilgamesh + Knight King + Joy Boy 100/100)", units = { "White Beard", "Chainsaw Devil", "Gilgamesh", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Team 3 (94/100 | +2.70% Bonus, 1 Fusion = Vigito): Vigito + Chainsaw Devil + Tsunade + Ant Awakened + The Warld
+		{ name = "Team 3 (Vigito + Chainsaw + Tsunade 94/100)", units = { "Vigito", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Team 4 (94/100 | +2.70% Bonus, 1 Fusion = White Beard): White Beard + Chainsaw Devil + Tsunade + Ant Awakened + The Warld
+		{ name = "Team 4 (White Beard + Chainsaw + Tsunade 94/100)", units = { "White Beard", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Team 5 (100/100, 0 Fusion, when Vigito & White Beard are banned): Chainsaw Devil + Gilgamesh + Flame Hero (Hellflame) + Knight King (Excalibur) + Joy Boy
+		{ name = "Team 5 (Chainsaw + Gilgamesh + Flame Hero + Knight King + Joy Boy 100/100)", units = { "Chainsaw Devil", "Gilgamesh", "Flame Hero (Hellflame)", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Team 6 (73/100 | +12.15% Bonus, 1 Fusion = Vigito): Backup when Tsunade & Chainsaw are banned
+		{ name = "Team 6 (Vigito + Flame Hero + Noruto 73/100)", units = { "Vigito", "Flame Hero (Hellflame)", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
 	}
 
 	Helpers.PvpCounterTeams = {
-		-- Counter 1 (100/100): Double Carry + Stun (White Beard + Vigito + Chainsaw + Knight King + Joy Boy)
-		{ name = "Counter 1 (White Beard + Vigito + Chainsaw + Knight King + Joy Boy)", units = { "White Beard", "Vigito", "Chainsaw Devil", "Knight King (Excalibur)", "Joy Boy" } },
-		-- Counter 2 (94/100): Double Carry + White Beard Stun + Ant + The Warld
-		{ name = "Counter 2 (White Beard + Vigito + Chainsaw + Ant + The Warld)", units = { "White Beard", "Vigito", "Chainsaw Devil", "Ant Awakened", "The Warld" } },
-		-- Counter 3 (76/100 | +10.80% Bonus): Double Freeze (The Warld + Gujo) + White Beard + Vigito + Ant
-		{ name = "Counter 3 (White Beard + Double Freeze 76/100)", units = { "White Beard", "Vigito", "Ant Awakened", "The Warld", "Gujo" } },
-		-- Counter 4 (Vigito-Banned Anti-Burst): Double Freeze (The Warld + Gujo) + White Beard + Chainsaw Devil + Ant
-		{ name = "Counter 4 (White Beard + Chainsaw + Double Freeze)", units = { "White Beard", "Chainsaw Devil", "Ant Awakened", "The Warld", "Gujo" } },
-		-- Counter 5 (58/100 | +18.90% Bonus): High-Bonus Recovery with Chainsaw Devil
+		-- Counter 1 (100/100, 1 Fusion = White Beard): Whole-Map Stun + Chainsaw Anti-Heal + Gilgamesh + Knight King + Joy Boy
+		{ name = "Counter 1 (White Beard + Chainsaw + Gilgamesh + Knight King + Joy Boy)", units = { "White Beard", "Chainsaw Devil", "Gilgamesh", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Counter 2 (100/100, 1 Fusion = Vigito): Vigito + Chainsaw + Flame Hero + Knight King + Joy Boy
+		{ name = "Counter 2 (Vigito + Chainsaw + Flame Hero + Knight King + Joy Boy)", units = { "Vigito", "Chainsaw Devil", "Flame Hero (Hellflame)", "Knight King (Excalibur)", "Joy Boy" } },
+		-- Counter 3 (94/100, 1 Fusion = White Beard): White Beard + Chainsaw + Tsunade + Ant + The Warld
+		{ name = "Counter 3 (White Beard + Chainsaw + Tsunade 94/100)", units = { "White Beard", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Counter 4 (76/100 | +10.80% Bonus, 1 Fusion = White Beard): Double Freeze (The Warld + Gujo) + White Beard + Flame Hero + Ant
+		{ name = "Counter 4 (White Beard + Double Freeze 76/100)", units = { "White Beard", "Flame Hero (Hellflame)", "Ant Awakened", "The Warld", "Gujo" } },
+		-- Counter 5 (58/100 | +18.90% Bonus, 0 Fusion): High-Bonus Recovery with Chainsaw Devil
 		{ name = "Counter 5 (High-Bonus + Chainsaw 58/100)", units = { "Chainsaw Devil", "Knight King (Excalibur)", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
 	}
 
@@ -5428,9 +5444,21 @@ local function main()
 
 	function Helpers.BuildPvpMetaPick(roster, bannedSet, useCounter)
 		local pvpCfg = Helpers.RequireModule("PvpConfig", "Modules", "Gameplay", "PvpConfig")
+		local pvpStd = Helpers.RequireModule("PvpStandard", "Modules", "Gameplay", "PvpStandard")
 		local maxBudget = (type(pvpCfg) == "table" and tonumber(pvpCfg.Budget)) or 100
 		local maxTeam = (type(pvpCfg) == "table" and tonumber(pvpCfg.MaxTeam)) or 5
+		local fusionMax = (type(pvpStd) == "table" and type(pvpStd.FusionMax) == "function" and tonumber(pvpStd.FusionMax())) or 1
 		local banned = type(bannedSet) == "table" and bannedSet or {}
+
+		local function isFusionUnit(uname)
+			if type(pvpStd) == "table" and type(pvpStd.IsFusion) == "function" then
+				local okF, resF = pcall(pvpStd.IsFusion, uname)
+				if okF then return resF == true end
+			end
+			local unitsFolder = ReplicatedStorage:FindFirstChild("Assets") and ReplicatedStorage.Assets:FindFirstChild("Units")
+			local m = unitsFolder and unitsFolder:FindFirstChild(tostring(uname))
+			return m ~= nil and tostring(m:GetAttribute("Rarity")) == "Fusion"
+		end
 
 		local function makeTeamKey(unitList)
 			local copy = {}
@@ -5444,20 +5472,22 @@ local function main()
 			for _, preset in ipairs(list) do
 				local tKey = makeTeamKey(preset.units)
 				if not skipKey or tKey ~= skipKey then
-					local ids, usedCost, okTeam = {}, 0, true
+					local ids, usedCost, fusionCnt, okTeam = {}, 0, 0, true
 					for _, uname in ipairs(preset.units) do
 						if banned[uname] then
 							okTeam = false
 							break
 						end
+						local isFus = isFusionUnit(uname)
 						local uid = Helpers.FindBestPvpUnitId(uname, roster)
 						local cost = Helpers.GetPvpUnitCost(uname, pvpCfg)
-						if not uid or (usedCost + cost) > maxBudget then
+						if not uid or (usedCost + cost) > maxBudget or (isFus and fusionCnt >= fusionMax) then
 							okTeam = false
 							break
 						end
 						table.insert(ids, uid)
 						usedCost += cost
+						if isFus then fusionCnt += 1 end
 					end
 					if okTeam and #ids > 0 then
 						return ids, preset.name, usedCost, tKey
@@ -5487,19 +5517,21 @@ local function main()
 			return mIds, mName, mCost
 		end
 
-		-- Role-based backup plan: always secure 1 Tank + 1 Healer + 3 Carry/Support within budget
-		local ids, pickedNames, usedCost = {}, {}, 0
+		-- Role-based backup plan: always secure 1 Tank + 1 Healer + 3 Carry/Support within budget and fusion cap
+		local ids, pickedNames, usedCost, fusionCnt = {}, {}, 0, 0
 		local function tryPickFrom(pool, limit)
 			local added = 0
 			for _, uname in ipairs(pool) do
 				if #ids >= maxTeam or added >= limit then break end
-				if not banned[uname] and not pickedNames[uname] then
+				local isFus = isFusionUnit(uname)
+				if not banned[uname] and not pickedNames[uname] and (not isFus or fusionCnt < fusionMax) then
 					local uid = Helpers.FindBestPvpUnitId(uname, roster)
 					local cost = Helpers.GetPvpUnitCost(uname, pvpCfg)
 					if uid and (usedCost + cost) <= maxBudget then
 						table.insert(ids, uid)
 						pickedNames[uname] = true
 						usedCost += cost
+						if isFus then fusionCnt += 1 end
 						added += 1
 					end
 				end
