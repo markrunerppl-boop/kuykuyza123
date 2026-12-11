@@ -5185,6 +5185,7 @@ local function main()
 		theirWins = 0,
 		lostLastRound = false,
 		stickCounter = false,
+		lastTeamKey = nil,
 		bannedDone = false,
 		pickedDone = false,
 		lastBanAt = 0,
@@ -5231,12 +5232,14 @@ local function main()
 	}
 
 	Helpers.PvpCounterTeams = {
-		-- Counter 1 (94/100 | +2.70% Bonus): Swap Vigito -> Chainsaw Devil (-40% Anti-Heal) alongside White Beard + Tsunade
-		{ name = "Counter 1 (White Beard + Chainsaw + Tsunade 94/100)", units = { "White Beard", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Counter 1 (Double Carry + White Beard Stun): Swap Tsunade -> Vigito + Chainsaw Devil alongside White Beard
+		{ name = "Counter 1 (White Beard + Vigito + Chainsaw)", units = { "White Beard", "Vigito", "Chainsaw Devil", "Ant Awakened", "The Warld" } },
 		-- Counter 2 (76/100 | +10.80% Bonus): Double Freeze (The Warld + Gujo) + White Beard + Vigito + Ant
 		{ name = "Counter 2 (White Beard + Double Freeze 76/100)", units = { "White Beard", "Vigito", "Ant Awakened", "The Warld", "Gujo" } },
-		-- Counter 3 (58/100 | +18.90% Bonus): High-Bonus Recovery with Chainsaw Devil
-		{ name = "Counter 3 (High-Bonus + Chainsaw 58/100)", units = { "Chainsaw Devil", "Knight King (Excalibur)", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
+		-- Counter 3 (Vigito-Banned Anti-Burst): Double Freeze (The Warld + Gujo) + White Beard + Chainsaw Devil + Ant
+		{ name = "Counter 3 (White Beard + Chainsaw + Double Freeze)", units = { "White Beard", "Chainsaw Devil", "Ant Awakened", "The Warld", "Gujo" } },
+		-- Counter 4 (58/100 | +18.90% Bonus): High-Bonus Recovery with Chainsaw Devil
+		{ name = "Counter 4 (High-Bonus + Chainsaw 58/100)", units = { "Chainsaw Devil", "Knight King (Excalibur)", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
 	}
 
 	Helpers.PvpRoleBackups = {
@@ -5358,40 +5361,60 @@ local function main()
 		local maxTeam = (type(pvpCfg) == "table" and tonumber(pvpCfg.MaxTeam)) or 5
 		local banned = type(bannedSet) == "table" and bannedSet or {}
 
-		local function tryPresets(list)
+		local function makeTeamKey(unitList)
+			local copy = {}
+			for _, n in ipairs(unitList) do table.insert(copy, tostring(n)) end
+			table.sort(copy)
+			return table.concat(copy, "|")
+		end
+
+		local function tryPresets(list, skipKey)
 			if type(list) ~= "table" then return nil end
 			for _, preset in ipairs(list) do
-				local ids, usedCost, okTeam = {}, 0, true
-				for _, uname in ipairs(preset.units) do
-					if banned[uname] then
-						okTeam = false
-						break
+				local tKey = makeTeamKey(preset.units)
+				if not skipKey or tKey ~= skipKey then
+					local ids, usedCost, okTeam = {}, 0, true
+					for _, uname in ipairs(preset.units) do
+						if banned[uname] then
+							okTeam = false
+							break
+						end
+						local uid = Helpers.FindBestPvpUnitId(uname, roster)
+						local cost = Helpers.GetPvpUnitCost(uname, pvpCfg)
+						if not uid or (usedCost + cost) > maxBudget then
+							okTeam = false
+							break
+						end
+						table.insert(ids, uid)
+						usedCost += cost
 					end
-					local uid = Helpers.FindBestPvpUnitId(uname, roster)
-					local cost = Helpers.GetPvpUnitCost(uname, pvpCfg)
-					if not uid or (usedCost + cost) > maxBudget then
-						okTeam = false
-						break
+					if okTeam and #ids > 0 then
+						return ids, preset.name, usedCost, tKey
 					end
-					table.insert(ids, uid)
-					usedCost += cost
-				end
-				if okTeam and #ids > 0 then
-					return ids, preset.name, usedCost
 				end
 			end
 			return nil
 		end
 
-		-- If we lost the previous round, switch to Counter Teams first to reverse-sweep 2-1
+		-- If we lost the previous round, switch to a DIFFERENT Counter Team to reverse-sweep 2-1
 		if useCounter then
-			local cIds, cName, cCost = tryPresets(Helpers.PvpCounterTeams)
-			if cIds then return cIds, cName, cCost end
+			local skipKey = Loops and Loops.PvpState and Loops.PvpState.lastTeamKey or nil
+			local cIds, cName, cCost, cKey = tryPresets(Helpers.PvpCounterTeams, skipKey)
+			if not cIds and skipKey then
+				cIds, cName, cCost, cKey = tryPresets(Helpers.PvpCounterTeams)
+			end
+			if cIds then
+				if Loops and Loops.PvpState then Loops.PvpState.lastTeamKey = cKey end
+				return cIds, cName, cCost
+			end
 		end
 
 		-- Try Meta Teams 1 -> 2 -> 3 -> 4
-		local mIds, mName, mCost = tryPresets(Helpers.PvpMetaTeams)
-		if mIds then return mIds, mName, mCost end
+		local mIds, mName, mCost, mKey = tryPresets(Helpers.PvpMetaTeams)
+		if mIds then
+			if Loops and Loops.PvpState then Loops.PvpState.lastTeamKey = mKey end
+			return mIds, mName, mCost
+		end
 
 		-- Role-based backup plan: always secure 1 Tank + 1 Healer + 3 Carry/Support within budget
 		local ids, pickedNames, usedCost = {}, {}, 0
@@ -5466,6 +5489,7 @@ local function main()
 				Loops.PvpState.theirWins = 0
 				Loops.PvpState.lostLastRound = false
 				Loops.PvpState.stickCounter = false
+				Loops.PvpState.lastTeamKey = nil
 				table.clear(Loops.PvpState.banned)
 			elseif t == "queue" or t == "pad" then
 				Loops.PvpState.inQueue = true
