@@ -5330,29 +5330,29 @@ local function main()
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (94/100 | +2.70% Bonus, 1 Fusion = Vigito): Vigito (Shield/Dmg) + Chainsaw + Hollow Lord (Vasto) Backline Dive + Ant + The Warld
-		{ name = "Team 1 (Vigito + Chainsaw + Hollow Lord + Ant + The Warld 94/100)", units = { "Vigito", "Chainsaw Devil", "Hollow Lord (Vasto)", "Ant Awakened", "The Warld" } },
-		-- Team 2 (94/100 | +2.70% Bonus, 1 Fusion = Vigito): Sustain variant with Tsunade
-		{ name = "Team 2 (Vigito + Chainsaw + Tsunade + Ant + The Warld 94/100)", units = { "Vigito", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Team 3 (100/100, 1 Fusion = Vigito): Heavy Tank/AoE (Salter + Knight King + Joy Boy)
-		{ name = "Team 3 (Vigito + Chainsaw + Salter + Knight King + Joy Boy 100/100)", units = { "Vigito", "Chainsaw Devil", "Salter", "Knight King (Excalibur)", "Joy Boy" } },
-		-- Team 4 (100/100, 0 Fusion, when Vigito is banned)
-		{ name = "Team 4 (Chainsaw + Hollow Lord + Salter + Knight King + Joy Boy 100/100)", units = { "Chainsaw Devil", "Hollow Lord (Vasto)", "Salter", "Knight King (Excalibur)", "Joy Boy" } },
-		-- Team 5 (94/100 | +2.70% Bonus, 0 Fusion, when Vigito is banned)
-		{ name = "Team 5 (Chainsaw + Salter + Tsunade + Ant + The Warld 94/100)", units = { "Chainsaw Devil", "Salter", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Team 1 (69/100 | +13.95% Bonus, 1 Fusion = Vigito): Vigito + Chainsaw Carry + Low-Cost Buffers (The Warld + Noruto + Lelouche)
+		{ name = "Team 1 (Vigito + Chainsaw + 3 Low-Cost Buffers 69/100 | +13.95%)", units = { "Vigito", "Chainsaw Devil", "The Warld", "Noruto (Six Paths)", "Lelouche" } },
+		-- Team 2 (68/100 | +14.40% Bonus, 1 Fusion = Vigito): Ant 25% Redirect + GreyBeard Vortex Stun + Lelouche
+		{ name = "Team 2 (Vigito + Chainsaw + Ant + GreyBeard + Lelouche 68/100)", units = { "Vigito", "Chainsaw Devil", "Ant Awakened", "GreyBeard", "Lelouche" } },
+		-- Team 3 (73/100 | +12.15% Bonus, 1 Fusion = Vigito): Ant + The Warld + Noruto
+		{ name = "Team 3 (Vigito + Chainsaw + Ant + The Warld + Noruto 73/100)", units = { "Vigito", "Chainsaw Devil", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
+		-- Team 4 (94/100 | +2.70% Bonus, 1 Fusion = Vigito): Heavy Sustain with Tsunade
+		{ name = "Team 4 (Vigito + Chainsaw + Tsunade + Ant + The Warld 94/100)", units = { "Vigito", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Team 5 (43/100 | +25.00% Max Bonus, 0 Fusion, when Vigito is banned)
+		{ name = "Team 5 (Chainsaw + 4 Low-Cost Buffers 43/100 | +25% Bonus)", units = { "Chainsaw Devil", "Ant Awakened", "The Warld", "Noruto (Six Paths)", "Lelouche" } },
 	}
 
 	Helpers.PvpCounterTeams = {
-		-- Counter 1 (94/100, 1 Fusion = Vigito): Sustain Counter with Tsunade
-		{ name = "Counter 1 (Vigito + Chainsaw + Tsunade + Ant + The Warld 94/100)", units = { "Vigito", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Counter 2 (100/100, 1 Fusion = Vigito): Heavy Burst + Tank (Salter + Knight King + Joy Boy)
-		{ name = "Counter 2 (Vigito + Chainsaw + Salter + Knight King + Joy Boy 100/100)", units = { "Vigito", "Chainsaw Devil", "Salter", "Knight King (Excalibur)", "Joy Boy" } },
-		-- Counter 3 (94/100, 1 Fusion = Vigito): Vigito + Resurreccion AoE + Tsunade + Ant + The Warld
-		{ name = "Counter 3 (Vigito + Resurreccion + Tsunade + Ant + The Warld 94/100)", units = { "Vigito", "Resurreccion", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Counter 4 (100/100, 0 Fusion): Vigito-Banned Backline Dive + Salter
-		{ name = "Counter 4 (Chainsaw + Hollow Lord + Salter + Knight King + Joy Boy)", units = { "Chainsaw Devil", "Hollow Lord (Vasto)", "Salter", "Knight King (Excalibur)", "Joy Boy" } },
-		-- Counter 5 (94/100, 0 Fusion): Vigito-Banned Sustain
-		{ name = "Counter 5 (Chainsaw + Resurreccion + Tsunade + Ant + The Warld)", units = { "Chainsaw Devil", "Resurreccion", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Counter 1 (68/100 | +14.40% Bonus, 1 Fusion = Vigito): Ant 25% Redirect + GreyBeard Vortex Stun + Lelouche Speed
+		{ name = "Counter 1 (Vigito + Chainsaw + Ant + GreyBeard + Lelouche 68/100)", units = { "Vigito", "Chainsaw Devil", "Ant Awakened", "GreyBeard", "Lelouche" } },
+		-- Counter 2 (73/100 | +12.15% Bonus, 1 Fusion = Vigito): Ant + The Warld + Noruto
+		{ name = "Counter 2 (Vigito + Chainsaw + Ant + The Warld + Noruto 73/100)", units = { "Vigito", "Chainsaw Devil", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
+		-- Counter 3 (94/100 | +2.70% Bonus, 1 Fusion = Vigito): Tsunade Heavy Sustain Counter
+		{ name = "Counter 3 (Vigito + Chainsaw + Tsunade + Ant + The Warld 94/100)", units = { "Vigito", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Counter 4 (43/100 | +25.00% Max Bonus, 0 Fusion): Vigito-Banned Max-Bonus Carry
+		{ name = "Counter 4 (Chainsaw + 4 Low-Cost Buffers 43/100 | +25% Bonus)", units = { "Chainsaw Devil", "Ant Awakened", "The Warld", "Noruto (Six Paths)", "Lelouche" } },
+		-- Counter 5 (74/100 | +11.70% Bonus, 1 Fusion = Vigito): Vigito + Hollow Lord + Buffers
+		{ name = "Counter 5 (Vigito + Hollow Lord + Ant + The Warld + Noruto 74/100)", units = { "Vigito", "Hollow Lord (Vasto)", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
 	}
 
 	Helpers.PvpRoleBackups = {
