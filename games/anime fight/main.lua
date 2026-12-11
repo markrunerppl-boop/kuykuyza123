@@ -5213,7 +5213,6 @@ local function main()
 	Helpers.PvpBanPriority = {
 		"Mugetsu",
 		"DIO",
-		"White Beard",
 		"Shadow Monarch",
 		"Frost Captain (Bankai)",
 		"Resurreccion",
@@ -5221,21 +5220,21 @@ local function main()
 	}
 
 	Helpers.PvpMetaTeams = {
-		-- Team 1 (94/100 | +2.70% Bonus): Vigito + Chainsaw (Anti-Heal) + Tsunade (Team Heal/Shield/Stun/Revive) + Ant Awakened (25% Soak) + The Warld (2s Time Stop)
-		{ name = "Team 1 (Vigito + Chainsaw + Tsunade 94/100)", units = { "Vigito", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Team 2 (79/100 | +9.45% Bonus): Backup when Vigito is banned
-		{ name = "Team 2 (Chainsaw + Tsunade + Joy Boy 79/100)", units = { "Chainsaw Devil", "Tsunade", "Joy Boy", "Ant Awakened", "The Warld" } },
-		-- Team 3 (94/100 | +2.70% Bonus): Backup when Chainsaw Devil is banned
-		{ name = "Team 3 (Vigito + Tsunade + Gilgamesh 94/100)", units = { "Vigito", "Tsunade", "Gilgamesh", "Ant Awakened", "The Warld" } },
+		-- Team 1 (94/100 | +2.70% Bonus): White Beard (Whole-Map Stun) + Vigito (Shield/Dmg) + Tsunade (Team Heal/Shield/Revive) + Ant Awakened + The Warld
+		{ name = "Team 1 (White Beard + Vigito + Tsunade 94/100)", units = { "White Beard", "Vigito", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Team 2 (94/100 | +2.70% Bonus): Backup when Vigito is banned (White Beard + Chainsaw Anti-Heal)
+		{ name = "Team 2 (White Beard + Chainsaw + Tsunade 94/100)", units = { "White Beard", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Team 3 (94/100 | +2.70% Bonus): Backup when White Beard is banned
+		{ name = "Team 3 (Vigito + Chainsaw + Tsunade 94/100)", units = { "Vigito", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
 		-- Team 4 (73/100 | +12.15% Bonus): Backup when Tsunade is banned
-		{ name = "Team 4 (Vigito + Chainsaw + Noruto 73/100)", units = { "Vigito", "Chainsaw Devil", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
+		{ name = "Team 4 (White Beard + Vigito + Noruto 73/100)", units = { "White Beard", "Vigito", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
 	}
 
 	Helpers.PvpCounterTeams = {
-		-- Counter 1 (94/100 | +2.70% Bonus): Keeps Chainsaw Devil + Tsunade + Ant + The Warld, swaps Vigito -> Gilgamesh to wipe backline AoE teams
-		{ name = "Counter 1 (Gilgamesh + Chainsaw + Tsunade 94/100)", units = { "Gilgamesh", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
-		-- Counter 2 (76/100 | +10.80% Bonus): Double Freeze (The Warld + Gujo) + Chainsaw + Ant + Vigito
-		{ name = "Counter 2 (Double Freeze + Chainsaw 76/100)", units = { "Vigito", "Chainsaw Devil", "Ant Awakened", "The Warld", "Gujo" } },
+		-- Counter 1 (94/100 | +2.70% Bonus): Swap Vigito -> Chainsaw Devil (-40% Anti-Heal) alongside White Beard + Tsunade
+		{ name = "Counter 1 (White Beard + Chainsaw + Tsunade 94/100)", units = { "White Beard", "Chainsaw Devil", "Tsunade", "Ant Awakened", "The Warld" } },
+		-- Counter 2 (76/100 | +10.80% Bonus): Double Freeze (The Warld + Gujo) + White Beard + Vigito + Ant
+		{ name = "Counter 2 (White Beard + Double Freeze 76/100)", units = { "White Beard", "Vigito", "Ant Awakened", "The Warld", "Gujo" } },
 		-- Counter 3 (58/100 | +18.90% Bonus): High-Bonus Recovery with Chainsaw Devil
 		{ name = "Counter 3 (High-Bonus + Chainsaw 58/100)", units = { "Chainsaw Devil", "Knight King (Excalibur)", "Ant Awakened", "The Warld", "Noruto (Six Paths)" } },
 	}
