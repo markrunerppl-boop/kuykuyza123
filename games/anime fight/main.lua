@@ -6392,7 +6392,7 @@ local function main()
 			local kind = tostring(offer.kind or "")
 			local tier = tostring(offer.tier or "Common")
 			local tierIdx = ROGUE_TIER_ORDER[tier] or 1
-			local rank, sub, swapUid = 11, 0, nil
+			local rank, sub, swapUid = 12, 0, nil
 			local reason = kind .. " (" .. tier .. ")"
 
 			if kind == "Fuse" then
@@ -6411,33 +6411,33 @@ local function main()
 			elseif kind == "Passive" then
 				rank, sub = 7, 20
 			elseif kind == "Blessing" then
-				rank = 9
+				rank = 10
 				sub = matchRogueSub(offer.title, ROGUE_BLESSING_SUB) or 10
 			elseif kind == "Recruit" then
 				local offerRarity = getRogueUnitRarity(offer.unitName, tier)
 				local offerRarityIdx = ROGUE_RARITY_ORDER[offerRarity] or 1
 				if not offer.full then
-					rank, sub = 3, 42 + offerRarityIdx
+					rank, sub = 9, offerRarityIdx
 					reason = string.format("Recruit %s [%s] (ช่องว่าง)", tostring(offer.unitName), offerRarity)
 				else
 					local weakest = findWeakestRogueUnit(roster)
 					local weakRarityIdx = weakest and (ROGUE_RARITY_ORDER[tostring(weakest.rarity or "Common")] or 1) or 1
 					if weakest and offerRarityIdx > weakRarityIdx then
-						rank, sub = 3, 42 + (offerRarityIdx - weakRarityIdx)
+						rank, sub = 9, offerRarityIdx - weakRarityIdx
 						swapUid = tostring(weakest.uid)
 						reason = string.format("Recruit %s [%s] > แทน %s [%s]", tostring(offer.unitName), offerRarity, tostring(weakest.name), tostring(weakest.rarity))
 					else
-						rank, sub = 10, offerRarityIdx
+						rank, sub = 11, offerRarityIdx
 						swapUid = weakest and tostring(weakest.uid) or nil
 						reason = string.format("Recruit %s [%s] (ไม่ดีกว่าทีม)", tostring(offer.unitName), offerRarity)
 					end
 				end
 			elseif kind == "Base" then
-				rank, sub = 11, 0
+				rank, sub = 12, 0
 			end
 
-			local score = (12 - rank) * 1000 + (tierIdx * 80) + sub
-			return { offer = offer, rank = rank, score = score, swapUid = swapUid, isBottom3 = (rank >= 9), reason = reason }
+			local score = (tierIdx * 10000) + ((13 - rank) * 100) + sub
+			return { offer = offer, rank = rank, score = score, swapUid = swapUid, isBottom3 = (rank >= 10), reason = reason }
 		end
 
 		local function handleRogueOffers(payload, roguePick)

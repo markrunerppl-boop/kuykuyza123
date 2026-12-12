@@ -45,8 +45,9 @@ local MUTATION_MULT: {[string]: number} = {
 	Shadow = 3.125,
 }
 
--- Ranking: 1 = Best, 11 = Worst
--- Bottom 3 ranks (9, 10, 11): Blessing (9), Weak/Non-upgrade Recruit (10), Base (11)
+-- Ranking within the same Tier: 1 = Best, 12 = Worst
+-- Higher Tier ALWAYS beats lower Tier (tierIdx * 10000).
+-- Bottom 3 ranks (10, 11, 12): Blessing (10), Weak/Non-upgrade Recruit (11), Base (12)
 local RELIC_RANK: {[string]: {rank: number, sub: number}} = {
 	PhoenixFeather = { rank = 5, sub = 50 },
 	WarChest = { rank = 5, sub = 45 },
@@ -148,7 +149,7 @@ function RogueAutoPick.EvaluateOffer(offer: {[string]: any}, roster: {[string]: 
 	local tier = tostring(offer.tier or "Common")
 	local tierIdx = TIER_ORDER[tier] or 1
 
-	local rank = 11
+	local rank = 12
 	local sub = 0
 	local swapUid: string? = nil
 	local reason = kind .. " (" .. tier .. ")"
@@ -181,38 +182,38 @@ function RogueAutoPick.EvaluateOffer(offer: {[string]: any}, roster: {[string]: 
 		rank = 7
 		sub = 20
 	elseif kind == "Blessing" then
-		rank = 9
+		rank = 10
 		sub = matchSubByTitle(offer.title, BLESSING_SUB) or 10
 	elseif kind == "Recruit" then
 		local offerRarity = getUnitRarity(offer.unitName, tier)
 		local offerRarityIdx = RARITY_ORDER[offerRarity] or 1
 		if not offer.full then
-			rank = 3
-			sub = 42 + offerRarityIdx
+			rank = 9
+			sub = offerRarityIdx
 			reason = string.format("Recruit %s [%s] (ช่องว่าง)", tostring(offer.unitName), offerRarity)
 		else
 			local weakest = RogueAutoPick.FindWeakestUnit(roster)
 			local weakRarityIdx = weakest and (RARITY_ORDER[tostring(weakest.rarity or "Common")] or 1) or 1
 			if weakest and offerRarityIdx > weakRarityIdx then
-				rank = 3
-				sub = 42 + (offerRarityIdx - weakRarityIdx)
+				rank = 9
+				sub = offerRarityIdx - weakRarityIdx
 				swapUid = tostring(weakest.uid)
 				reason = string.format("Recruit %s [%s] > แทน %s [%s]", tostring(offer.unitName), offerRarity, tostring(weakest.name), tostring(weakest.rarity))
 			else
-				rank = 10
+				rank = 11
 				sub = offerRarityIdx
 				swapUid = weakest and tostring(weakest.uid) or nil
 				reason = string.format("Recruit %s [%s] (ไม่ดีกว่าทีม)", tostring(offer.unitName), offerRarity)
 			end
 		end
 	elseif kind == "Base" then
-		rank = 11
+		rank = 12
 		sub = 0
 	end
 
-	-- Higher score = better. Rank 1 is best, Rank 11 is worst.
-	local score = (12 - rank) * 1000 + (tierIdx * 80) + sub
-	local isBottom3 = rank >= 9
+	-- Tier-first scoring: higher Tier always wins; same Tier sorted by rank (1 -> 12).
+	local score = (tierIdx * 10000) + ((13 - rank) * 100) + sub
+	local isBottom3 = rank >= 10
 
 	return {
 		offer = offer,
