@@ -6342,20 +6342,41 @@ local function main()
 		local rogueConn = nil
 		local rogueBusy = false
 
-		local function getRogueUnitRarity(unitName, fallbackTier)
+		local ROGUE_ROLE_MAP = {
+			Healer = "Support", Buffer = "Support", Commander = "Support", Controller = "Support",
+			Guardian = "Tank", ["Royal Guard"] = "Tank", Regenerator = "Tank",
+		}
+		local function getRogueUnitInfo(unitName, fallbackTier)
+			local rarity = (type(fallbackTier) == "string" and ROGUE_RARITY_ORDER[fallbackTier]) and fallbackTier or "Common"
+			local roleBucket = "Damage"
 			if unitName then
 				local assets = ReplicatedStorage:FindFirstChild("Assets")
 				local units = assets and assets:FindFirstChild("Units")
 				local model = units and units:FindFirstChild(unitName)
-				local attr = model and model:GetAttribute("Rarity")
-				if type(attr) == "string" and ROGUE_RARITY_ORDER[attr] then
-					return attr
+				if model then
+					local rAttr = model:GetAttribute("Rarity")
+					if type(rAttr) == "string" and ROGUE_RARITY_ORDER[rAttr] then rarity = rAttr end
+					local arch = model:GetAttribute("Arch")
+					local classAttr = model:GetAttribute("Class")
+					local roleAttr = model:GetAttribute("Role")
+					if arch == "Tank" or classAttr == "Tank" or ROGUE_ROLE_MAP[tostring(roleAttr)] == "Tank" then
+						roleBucket = "Tank"
+					elseif arch == "Support" or classAttr == "Support" or ROGUE_ROLE_MAP[tostring(roleAttr)] == "Support" then
+						roleBucket = "Support"
+					end
 				end
 			end
-			if type(fallbackTier) == "string" and ROGUE_RARITY_ORDER[fallbackTier] then
-				return fallbackTier
+			return rarity, roleBucket
+		end
+
+		local function getRogueRoleCounts(roster)
+			local counts = { Tank = 0, Support = 0, Damage = 0 }
+			if type(roster) ~= "table" or type(roster.units) ~= "table" then return counts end
+			for _, u in ipairs(roster.units) do
+				local _, bucket = getRogueUnitInfo(u.name, u.rarity)
+				counts[bucket] = (counts[bucket] or 0) + 1
 			end
-			return "Common"
+			return counts
 		end
 
 		local function rogueUnitPower(u)
@@ -6366,14 +6387,22 @@ local function main()
 			return (rIdx * 10000) + (stars * 1000) + (mut * 200) + lv
 		end
 
-		local function findWeakestRogueUnit(roster)
+		local function findWeakestRogueUnit(roster, incomingRole)
 			if type(roster) ~= "table" or type(roster.units) ~= "table" then return nil end
+			local roleCounts = getRogueRoleCounts(roster)
 			local weakest, weakestScore = nil, math.huge
 			for _, u in ipairs(roster.units) do
-				local sc = rogueUnitPower(u)
-				if sc < weakestScore then
-					weakestScore = sc
-					weakest = u
+				local _, bucket = getRogueUnitInfo(u.name, u.rarity)
+				local isProtected = (roleCounts[bucket] or 0) <= 1 and bucket ~= incomingRole
+				if not isProtected then
+					local sc = rogueUnitPower(u)
+					if sc < weakestScore then weakestScore = sc; weakest = u end
+				end
+			end
+			if not weakest then
+				for _, u in ipairs(roster.units) do
+					local sc = rogueUnitPower(u)
+					if sc < weakestScore then weakestScore = sc; weakest = u end
 				end
 			end
 			return weakest
@@ -6414,22 +6443,33 @@ local function main()
 				rank = 10
 				sub = matchRogueSub(offer.title, ROGUE_BLESSING_SUB) or 10
 			elseif kind == "Recruit" then
-				local offerRarity = getRogueUnitRarity(offer.unitName, tier)
+				local offerRarity, offerRole = getRogueUnitInfo(offer.unitName, tier)
 				local offerRarityIdx = ROGUE_RARITY_ORDER[offerRarity] or 1
-				if not offer.full then
-					rank, sub = 9, offerRarityIdx
-					reason = string.format("Recruit %s [%s] (ช่องว่าง)", tostring(offer.unitName), offerRarity)
+				local unitCount = (type(roster) == "table" and type(roster.units) == "table") and #roster.units or 0
+				local roleCounts = getRogueRoleCounts(roster)
+				local needsRole = (roleCounts[offerRole] or 0) == 0
+
+				if not offer.full or unitCount < 5 then
+					local roleBonus = needsRole and 20000 or 0
+					local score = 100000 + roleBonus + (offerRarityIdx * 100) + (tierIdx * 10)
+					reason = string.format("Recruit %s [%s/%s]%s (เติมทีม %d/5)", tostring(offer.unitName), offerRarity, offerRole, needsRole and " ★ขาดสาย" or "", unitCount)
+					return { offer = offer, rank = 0, score = score, swapUid = nil, isBottom3 = false, reason = reason }
 				else
-					local weakest = findWeakestRogueUnit(roster)
+					local weakest = findWeakestRogueUnit(roster, offerRole)
 					local weakRarityIdx = weakest and (ROGUE_RARITY_ORDER[tostring(weakest.rarity or "Common")] or 1) or 1
-					if weakest and offerRarityIdx > weakRarityIdx then
+					if weakest and needsRole then
+						swapUid = tostring(weakest.uid)
+						local score = 80000 + (offerRarityIdx * 100) + (tierIdx * 10)
+						reason = string.format("Recruit %s [%s/%s] ★เติมสายที่ขาด > แทน %s", tostring(offer.unitName), offerRarity, offerRole, tostring(weakest.name))
+						return { offer = offer, rank = 1, score = score, swapUid = swapUid, isBottom3 = false, reason = reason }
+					elseif weakest and offerRarityIdx > weakRarityIdx then
 						rank, sub = 9, offerRarityIdx - weakRarityIdx
 						swapUid = tostring(weakest.uid)
-						reason = string.format("Recruit %s [%s] > แทน %s [%s]", tostring(offer.unitName), offerRarity, tostring(weakest.name), tostring(weakest.rarity))
+						reason = string.format("Recruit %s [%s/%s] > แทน %s [%s]", tostring(offer.unitName), offerRarity, offerRole, tostring(weakest.name), tostring(weakest.rarity))
 					else
 						rank, sub = 11, offerRarityIdx
 						swapUid = weakest and tostring(weakest.uid) or nil
-						reason = string.format("Recruit %s [%s] (ไม่ดีกว่าทีม)", tostring(offer.unitName), offerRarity)
+						reason = string.format("Recruit %s [%s/%s] (ไม่ดีกว่าทีม)", tostring(offer.unitName), offerRarity, offerRole)
 					end
 				end
 			elseif kind == "Base" then
