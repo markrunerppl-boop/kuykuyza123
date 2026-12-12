@@ -159,6 +159,11 @@ local SupportedGames = {
         Category = "Anime / Idle",
         Path = "anime fight/main.lua"
     },
+    [82277367179948] = {
+        Name = "การต่อสู้อัตโนมัติของอนิเมะ (Anime Fight - Rogue Like)",
+        Category = "Anime / Idle",
+        Path = "anime fight/main.lua"
+    },
 
     -- --------------------------------------------------------------------
     -- 🌴 13. คนใต้เนทีฟ - ชาวใต้แท้ [เปิดแล้ว!]

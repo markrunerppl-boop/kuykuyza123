@@ -208,6 +208,8 @@ local function main()
 			ShopMinRarity = "All",
 			ShopTargets = {},
 			AutoAscendUnit = false,
+			AutoRoguePick = false,
+			AutoRogueReroll = true,
 			AutoSellUnits = false,
 			SellUnitMaxRarity = "Epic",
 			AutoClaimBattlePass = false,
@@ -6312,6 +6314,196 @@ local function main()
 		end
 	end
 
+	-- Rogue Like Auto-Pick & Smart Reroll
+	do
+		local ROGUE_RARITY_ORDER = {
+			Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5,
+			Mythic = 6, Heroic = 7, Radiant = 8, Divine = 9, Celestial = 10,
+			Secret = 11, Bloodmoon = 12, Godly = 13, Forbidden = 14, Fusion = 15,
+		}
+		local ROGUE_TIER_ORDER = { Common = 1, Rare = 2, Epic = 3, Legendary = 4, Mythic = 5 }
+		local ROGUE_MUT_MULT = { Silver = 1.3, Gold = 1.75, Diamond = 2.5, Shadow = 3.125 }
+		local ROGUE_RELIC_RANK = {
+			PhoenixFeather = { rank = 5, sub = 50 },
+			WarChest = { rank = 5, sub = 45 },
+			Momentum = { rank = 5, sub = 40 },
+			VeteransBond = { rank = 5, sub = 35 },
+			LuckyCoin = { rank = 5, sub = 30 },
+			TrainingRegimen = { rank = 8, sub = 25 },
+			GamblersDice = { rank = 8, sub = 20 },
+			LoneWolf = { rank = 8, sub = 15 },
+			GlassCannon = { rank = 8, sub = 10 },
+			IronWall = { rank = 8, sub = 5 },
+		}
+		local ROGUE_BLESSING_SUB = {
+			Might = 30, Haste = 27, Ferocity = 24, Focus = 21, Vigor = 18,
+			Bulwark = 15, Leech = 12, Evasion = 9, Renewal = 6, Insight = 3,
+		}
+		local rogueConn = nil
+		local rogueBusy = false
+
+		local function getRogueUnitRarity(unitName, fallbackTier)
+			if unitName then
+				local assets = ReplicatedStorage:FindFirstChild("Assets")
+				local units = assets and assets:FindFirstChild("Units")
+				local model = units and units:FindFirstChild(unitName)
+				local attr = model and model:GetAttribute("Rarity")
+				if type(attr) == "string" and ROGUE_RARITY_ORDER[attr] then
+					return attr
+				end
+			end
+			if type(fallbackTier) == "string" and ROGUE_RARITY_ORDER[fallbackTier] then
+				return fallbackTier
+			end
+			return "Common"
+		end
+
+		local function rogueUnitPower(u)
+			local rIdx = ROGUE_RARITY_ORDER[tostring(u.rarity or "Common")] or 1
+			local stars = tonumber(u.stars) or 0
+			local mut = ROGUE_MUT_MULT[tostring(u.mutation or "")] or 1
+			local lv = tonumber(u.level) or 1
+			return (rIdx * 10000) + (stars * 1000) + (mut * 200) + lv
+		end
+
+		local function findWeakestRogueUnit(roster)
+			if type(roster) ~= "table" or type(roster.units) ~= "table" then return nil end
+			local weakest, weakestScore = nil, math.huge
+			for _, u in ipairs(roster.units) do
+				local sc = rogueUnitPower(u)
+				if sc < weakestScore then
+					weakestScore = sc
+					weakest = u
+				end
+			end
+			return weakest
+		end
+
+		local function matchRogueSub(title, map)
+			if type(title) ~= "string" then return nil end
+			local lower = string.lower(title)
+			for k, v in pairs(map) do
+				if string.find(lower, string.lower(k), 1, true) then return v end
+			end
+			return nil
+		end
+
+		local function evalRogueOffer(offer, roster)
+			local kind = tostring(offer.kind or "")
+			local tier = tostring(offer.tier or "Common")
+			local tierIdx = ROGUE_TIER_ORDER[tier] or 1
+			local rank, sub, swapUid = 11, 0, nil
+			local reason = kind .. " (" .. tier .. ")"
+
+			if kind == "Fuse" then
+				rank, sub = 1, 50
+			elseif kind == "Ascend" then
+				rank, sub = 2, 45
+			elseif kind == "Star" then
+				rank, sub = 3, 40
+			elseif kind == "Mutation" then
+				rank, sub = 4, 35
+			elseif kind == "Relic" then
+				local info = ROGUE_RELIC_RANK[tostring(offer.id or "")] or matchRogueSub(offer.title, ROGUE_RELIC_RANK)
+				if info then rank, sub = info.rank, info.sub else rank, sub = 8, 10 end
+			elseif kind == "Grades" then
+				rank, sub = 6, 25
+			elseif kind == "Passive" then
+				rank, sub = 7, 20
+			elseif kind == "Blessing" then
+				rank = 9
+				sub = matchRogueSub(offer.title, ROGUE_BLESSING_SUB) or 10
+			elseif kind == "Recruit" then
+				local offerRarity = getRogueUnitRarity(offer.unitName, tier)
+				local offerRarityIdx = ROGUE_RARITY_ORDER[offerRarity] or 1
+				if not offer.full then
+					rank, sub = 3, 42 + offerRarityIdx
+					reason = string.format("Recruit %s [%s] (ช่องว่าง)", tostring(offer.unitName), offerRarity)
+				else
+					local weakest = findWeakestRogueUnit(roster)
+					local weakRarityIdx = weakest and (ROGUE_RARITY_ORDER[tostring(weakest.rarity or "Common")] or 1) or 1
+					if weakest and offerRarityIdx > weakRarityIdx then
+						rank, sub = 3, 42 + (offerRarityIdx - weakRarityIdx)
+						swapUid = tostring(weakest.uid)
+						reason = string.format("Recruit %s [%s] > แทน %s [%s]", tostring(offer.unitName), offerRarity, tostring(weakest.name), tostring(weakest.rarity))
+					else
+						rank, sub = 10, offerRarityIdx
+						swapUid = weakest and tostring(weakest.uid) or nil
+						reason = string.format("Recruit %s [%s] (ไม่ดีกว่าทีม)", tostring(offer.unitName), offerRarity)
+					end
+				end
+			elseif kind == "Base" then
+				rank, sub = 11, 0
+			end
+
+			local score = (12 - rank) * 1000 + (tierIdx * 80) + sub
+			return { offer = offer, rank = rank, score = score, swapUid = swapUid, isBottom3 = (rank >= 9), reason = reason }
+		end
+
+		local function handleRogueOffers(payload, roguePick)
+			if rogueBusy or not Core.Flags.AutoRoguePick then return end
+			rogueBusy = true
+			local offers = payload.offers
+			if type(offers) ~= "table" or #offers == 0 then rogueBusy = false return end
+
+			local ranked = {}
+			for _, o in ipairs(offers) do
+				table.insert(ranked, evalRogueOffer(o, payload.roster))
+			end
+			table.sort(ranked, function(a, b) return a.score > b.score end)
+
+			local canReroll = Core.Flags.AutoRogueReroll and (not payload.starter) and ((tonumber(payload.roster and payload.roster.rerolls) or 0) > 0)
+			local allBottom3 = true
+			for _, item in ipairs(ranked) do
+				if not item.isBottom3 then allBottom3 = false break end
+			end
+
+			if canReroll and allBottom3 then
+				logAction("ROGUE", string.format("ทุกช่องอยู่ 3 ลำดับสุดท้าย → รีโรล (เหลือ %d)", tonumber(payload.roster.rerolls) or 0), true)
+				rogueBusy = false
+				local ok, res, err = pcall(roguePick.InvokeServer, roguePick, "Reroll")
+				if not ok or res == false then
+					logAction("ROGUE", "รีโรลไม่สำเร็จ: " .. tostring(err or res), true)
+					if ranked[1] then pcall(roguePick.InvokeServer, roguePick, ranked[1].offer.id, ranked[1].swapUid) end
+				end
+				return
+			end
+
+			local best = ranked[1]
+			if best then
+				logAction("ROGUE", "เลือกการ์ด: " .. best.reason, true)
+				local ok, res, err = pcall(roguePick.InvokeServer, roguePick, best.offer.id, best.swapUid)
+				if not ok or res == false then
+					logAction("ROGUE", "เลือกการ์ดไม่สำเร็จ: " .. tostring(err or res), true)
+				end
+			end
+			rogueBusy = false
+		end
+
+		function Loops.StopAutoRogue()
+			rogueBusy = false
+			if rogueConn then
+				rogueConn:Disconnect()
+				rogueConn = nil
+			end
+		end
+
+		function Loops.StartAutoRogue()
+			Loops.StopAutoRogue()
+			if not Core.Flags.AutoRoguePick then return end
+			local ev = ReplicatedStorage:FindFirstChild("Events")
+			local ai = ev and ev:FindFirstChild("AnimeIdle")
+			local rogueEvent = ai and ai:FindFirstChild("RogueEvent")
+			local roguePick = ai and ai:FindFirstChild("RoguePick")
+			if not (rogueEvent and roguePick) then return end
+			rogueConn = rogueEvent.OnClientEvent:Connect(function(payload)
+				if Core.Flags.AutoRoguePick and type(payload) == "table" and payload.t == "offers" then
+					task.spawn(handleRogueOffers, payload, roguePick)
+				end
+			end)
+		end
+	end
+
 	-- Notify & InventoryChanged listeners
 	task.spawn(function()
 		local ev = ReplicatedStorage:WaitForChild("Events", 10)
@@ -8080,6 +8272,14 @@ local function main()
 	UI.NumberInput("ชั้นเริ่มต้น (Start Floor)", "DungeonStartFloor", 1)
 	UI.NumberInput("จบชั้นที่ (ออกเมื่อพ้นชั้นนี้)", "DungeonEndFloor", 1)
 	UI.DungeonSelect()
+	UI.Section("🌀 Rogue Like (Auto Pick & Smart Reroll)")
+	UI.Toggle("เลือกการ์ด Rogue ที่ดีที่สุดอัตโนมัติ (สลับตัวอ่อนสุดให้)", "AutoRoguePick", function(on)
+		logAction("CFG", "Auto Rogue Pick: " .. (on and "ON" or "OFF"), on)
+		if on then Loops.StartAutoRogue() else Loops.StopAutoRogue() end
+	end)
+	UI.Toggle("รีโรลอัตโนมัติเมื่อได้ของ 3 ลำดับสุดท้ายทุกช่อง", "AutoRogueReroll", function(on)
+		logAction("CFG", "Auto Rogue Reroll: " .. (on and "ON" or "OFF"), on)
+	end)
 
 	UI.CreateTab("Raid", "🔥 Boss/Raid")
 	UI.Section("👹 Auto Boss Battles (ต่อสู้บอสอัตโนมัติ)")
@@ -8504,6 +8704,7 @@ local function main()
 	Loops.StartAutoReplay()
 	Loops.StartAutoNextStage()
 	Loops.StartAutoDungeon()
+	Loops.StartAutoRogue()
 	Loops.StartAutoTravelRaid()
 	Loops.StartAutoRaid()
 	Loops.StartRaidStartNow()
