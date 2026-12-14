@@ -6314,7 +6314,7 @@ local function main()
 		end
 	end
 
-	-- Rogue Like Auto-Pick & Smart Reroll
+	-- Rogue Like Auto-Pick & Smart Reroll (Wave 50+ Push Meta)
 	do
 		local ROGUE_RARITY_ORDER = {
 			Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5,
@@ -6323,24 +6323,25 @@ local function main()
 		}
 		local ROGUE_TIER_ORDER = { Common = 1, Rare = 2, Epic = 3, Legendary = 4, Mythic = 5 }
 		local ROGUE_MUT_MULT = { Silver = 1.3, Gold = 1.75, Diamond = 2.5, Shadow = 3.125 }
-		local ROGUE_RELIC_RANK = {
-			PhoenixFeather = { rank = 5, sub = 50 },
-			WarChest = { rank = 5, sub = 45 },
-			Momentum = { rank = 5, sub = 40 },
-			VeteransBond = { rank = 5, sub = 35 },
-			LuckyCoin = { rank = 5, sub = 30 },
-			TrainingRegimen = { rank = 8, sub = 25 },
-			GamblersDice = { rank = 8, sub = 20 },
-			LoneWolf = { rank = 8, sub = 15 },
-			GlassCannon = { rank = 8, sub = 10 },
-			IronWall = { rank = 8, sub = 5 },
+		local ROGUE_RELIC_META = {
+			PhoenixFeather = { base = 86000, tierW = 4000, sub = 50 },
+			VeteransBond = { base = 77000, tierW = 4500, sub = 45 },
+			Momentum = { base = 76000, tierW = 4500, sub = 40 },
+			WarChest = { base = 75000, tierW = 4500, sub = 35 },
+			LuckyCoin = { base = 74000, tierW = 4000, sub = 30, lateBase = 56000 },
+			IronWall = { base = 58000, tierW = 4000, sub = 28, lateBase = 72000 },
+			TrainingRegimen = { base = 58000, tierW = 3500, sub = 22 },
+			GamblersDice = { base = 56000, tierW = 3500, sub = 18 },
+			LoneWolf = { base = 54000, tierW = 3500, sub = 12 },
+			GlassCannon = { base = 58000, tierW = 3000, sub = 8, lateBase = 36000, riskyLate = true },
 		}
 		local ROGUE_BLESSING_SUB = {
-			Might = 30, Haste = 27, Ferocity = 24, Focus = 21, Vigor = 18,
-			Bulwark = 15, Leech = 12, Evasion = 9, Renewal = 6, Insight = 3,
+			Might = 50, Leech = 48, Haste = 45, Ferocity = 42, Bulwark = 38,
+			Vigor = 35, Renewal = 32, Focus = 28, Evasion = 24, Insight = 10,
 		}
 		local rogueConn = nil
 		local rogueBusy = false
+		local lastRoguePayload = nil
 
 		local ROGUE_ROLE_MAP = {
 			Healer = "Support", Buffer = "Support", Commander = "Support", Controller = "Support",
@@ -6417,31 +6418,47 @@ local function main()
 			return nil
 		end
 
-		local function evalRogueOffer(offer, roster)
+		local function getBaseHpPct(roster)
+			if type(roster) ~= "table" then return 1 end
+			local hp = tonumber(roster.baseHp or roster.baseHP or roster.hp)
+			local maxHp = tonumber(roster.baseMaxHp or roster.baseMaxHP or roster.maxHp or roster.maxHP)
+			if hp and maxHp and maxHp > 0 then return hp / maxHp end
+			return 1
+		end
+
+		local function evalRogueOffer(offer, roster, wave)
 			local kind = tostring(offer.kind or "")
 			local tier = tostring(offer.tier or "Common")
 			local tierIdx = ROGUE_TIER_ORDER[tier] or 1
-			local rank, sub, swapUid = 12, 0, nil
+			local w = tonumber(wave) or 1
+			local score, swapUid, isBottom3 = 20000, nil, false
 			local reason = kind .. " (" .. tier .. ")"
 
 			if kind == "Fuse" then
-				rank, sub = 1, 50
+				score = 95000 + (tierIdx * 6000)
 			elseif kind == "Ascend" then
-				rank, sub = 2, 45
+				score = 88000 + (tierIdx * 5500)
 			elseif kind == "Star" then
-				rank, sub = 3, 40
+				score = 82000 + (tierIdx * 5000)
 			elseif kind == "Mutation" then
-				rank, sub = 4, 35
+				score = 78000 + (tierIdx * 5000)
 			elseif kind == "Relic" then
-				local info = ROGUE_RELIC_RANK[tostring(offer.id or "")] or matchRogueSub(offer.title, ROGUE_RELIC_RANK)
-				if info then rank, sub = info.rank, info.sub else rank, sub = 8, 10 end
+				local info = ROGUE_RELIC_META[tostring(offer.id or "")] or matchRogueSub(offer.title, ROGUE_RELIC_META)
+				if info then
+					local baseVal = (w >= 25 and info.lateBase) or info.base
+					score = baseVal + (tierIdx * info.tierW) + info.sub
+					if info.riskyLate and w >= 30 then isBottom3 = true end
+				else
+					score = 56000 + (tierIdx * 3500)
+				end
 			elseif kind == "Grades" then
-				rank, sub = 6, 25
+				score = 64000 + (tierIdx * 4000)
 			elseif kind == "Passive" then
-				rank, sub = 7, 20
+				score = 62000 + (tierIdx * 4000)
 			elseif kind == "Blessing" then
-				rank = 10
-				sub = matchRogueSub(offer.title, ROGUE_BLESSING_SUB) or 10
+				local sub = matchRogueSub(offer.title, ROGUE_BLESSING_SUB) or 15
+				score = 38000 + (tierIdx * 3500) + sub
+				isBottom3 = true
 			elseif kind == "Recruit" then
 				local offerRarity, offerRole = getRogueUnitInfo(offer.unitName, tier)
 				local offerRarityIdx = ROGUE_RARITY_ORDER[offerRarity] or 1
@@ -6450,34 +6467,44 @@ local function main()
 				local needsRole = (roleCounts[offerRole] or 0) == 0
 
 				if not offer.full or unitCount < 5 then
-					local roleBonus = needsRole and 20000 or 0
-					local score = 100000 + roleBonus + (offerRarityIdx * 100) + (tierIdx * 10)
+					local roleBonus = needsRole and 30000 or 0
+					score = 200000 + roleBonus + (offerRarityIdx * 150) + (tierIdx * 20)
 					reason = string.format("Recruit %s [%s/%s]%s (เติมทีม %d/5)", tostring(offer.unitName), offerRarity, offerRole, needsRole and " ★ขาดสาย" or "", unitCount)
-					return { offer = offer, rank = 0, score = score, swapUid = nil, isBottom3 = false, reason = reason }
 				else
 					local weakest = findWeakestRogueUnit(roster, offerRole)
 					local weakRarityIdx = weakest and (ROGUE_RARITY_ORDER[tostring(weakest.rarity or "Common")] or 1) or 1
+					local diff = offerRarityIdx - weakRarityIdx
 					if weakest and needsRole then
 						swapUid = tostring(weakest.uid)
-						local score = 80000 + (offerRarityIdx * 100) + (tierIdx * 10)
+						score = 160000 + (offerRarityIdx * 150) + (tierIdx * 20)
 						reason = string.format("Recruit %s [%s/%s] ★เติมสายที่ขาด > แทน %s", tostring(offer.unitName), offerRarity, offerRole, tostring(weakest.name))
-						return { offer = offer, rank = 1, score = score, swapUid = swapUid, isBottom3 = false, reason = reason }
-					elseif weakest and offerRarityIdx > weakRarityIdx then
-						rank, sub = 9, offerRarityIdx - weakRarityIdx
+					elseif weakest and diff >= 2 then
 						swapUid = tostring(weakest.uid)
+						score = 110000 + (diff * 4500) + (tierIdx * 2500)
+						reason = string.format("Recruit %s [%s/%s] ★อัปเกรดใหญ่ > แทน %s [%s]", tostring(offer.unitName), offerRarity, offerRole, tostring(weakest.name), tostring(weakest.rarity))
+					elseif weakest and diff == 1 then
+						swapUid = tostring(weakest.uid)
+						score = 66000 + (tierIdx * 3500) + offerRarityIdx
 						reason = string.format("Recruit %s [%s/%s] > แทน %s [%s]", tostring(offer.unitName), offerRarity, offerRole, tostring(weakest.name), tostring(weakest.rarity))
 					else
-						rank, sub = 11, offerRarityIdx
 						swapUid = weakest and tostring(weakest.uid) or nil
+						score = 28000 + (tierIdx * 2000) + offerRarityIdx
+						isBottom3 = true
 						reason = string.format("Recruit %s [%s/%s] (ไม่ดีกว่าทีม)", tostring(offer.unitName), offerRarity, offerRole)
 					end
 				end
 			elseif kind == "Base" then
-				rank, sub = 12, 0
+				local hpPct = getBaseHpPct(roster)
+				if hpPct <= 0.45 then
+					score = 85000 + (tierIdx * 3000)
+					reason = string.format("Base (%s) ★ฉุกเฉิน HP %.0f%%", tier, hpPct * 100)
+				else
+					score = 20000 + (tierIdx * 2000)
+					isBottom3 = true
+				end
 			end
 
-			local score = (tierIdx * 10000) + ((13 - rank) * 100) + sub
-			return { offer = offer, rank = rank, score = score, swapUid = swapUid, isBottom3 = (rank >= 10), reason = reason }
+			return { offer = offer, score = score, swapUid = swapUid, isBottom3 = isBottom3, reason = reason }
 		end
 
 		local function handleRogueOffers(payload, roguePick)
@@ -6486,9 +6513,10 @@ local function main()
 			local offers = payload.offers
 			if type(offers) ~= "table" or #offers == 0 then rogueBusy = false return end
 
+			local wave = tonumber(payload.wave or (payload.roster and payload.roster.wave)) or 1
 			local ranked = {}
 			for _, o in ipairs(offers) do
-				table.insert(ranked, evalRogueOffer(o, payload.roster))
+				table.insert(ranked, evalRogueOffer(o, payload.roster, wave))
 			end
 			table.sort(ranked, function(a, b) return a.score > b.score end)
 
@@ -6497,24 +6525,30 @@ local function main()
 			for _, item in ipairs(ranked) do
 				if not item.isBottom3 then allBottom3 = false break end
 			end
+			local weakMidLate = (wave >= 15) and ranked[1] and (ranked[1].score < 65000)
 
-			if canReroll and allBottom3 then
-				logAction("ROGUE", string.format("ทุกช่องอยู่ 3 ลำดับสุดท้าย → รีโรล (เหลือ %d)", tonumber(payload.roster.rerolls) or 0), true)
+			if canReroll and (allBottom3 or weakMidLate) then
+				logAction("ROGUE", string.format("W%d ของไม่แรงพอ (Top=%d) → รีโรล (เหลือ %d)", wave, ranked[1] and ranked[1].score or 0, tonumber(payload.roster.rerolls) or 0), true)
 				rogueBusy = false
-				local ok, res, err = pcall(roguePick.InvokeServer, roguePick, "Reroll")
+				local ok, res, err = Net.Invoke(roguePick, "Reroll")
 				if not ok or res == false then
 					logAction("ROGUE", "รีโรลไม่สำเร็จ: " .. tostring(err or res), true)
-					if ranked[1] then pcall(roguePick.InvokeServer, roguePick, ranked[1].offer.id, ranked[1].swapUid) end
+					if ranked[1] then
+						Net.Invoke(roguePick, ranked[1].offer.id, ranked[1].swapUid)
+						lastRoguePayload = nil
+					end
 				end
 				return
 			end
 
 			local best = ranked[1]
 			if best then
-				logAction("ROGUE", "เลือกการ์ด: " .. best.reason, true)
-				local ok, res, err = pcall(roguePick.InvokeServer, roguePick, best.offer.id, best.swapUid)
+				logAction("ROGUE", string.format("W%d เลือก: %s (Score=%d)", wave, best.reason, best.score), true)
+				local ok, res, err = Net.Invoke(roguePick, best.offer.id, best.swapUid)
 				if not ok or res == false then
 					logAction("ROGUE", "เลือกการ์ดไม่สำเร็จ: " .. tostring(err or res), true)
+				else
+					lastRoguePayload = nil
 				end
 			end
 			rogueBusy = false
@@ -6530,17 +6564,23 @@ local function main()
 
 		function Loops.StartAutoRogue()
 			Loops.StopAutoRogue()
-			if not Core.Flags.AutoRoguePick then return end
 			local ev = ReplicatedStorage:FindFirstChild("Events")
 			local ai = ev and ev:FindFirstChild("AnimeIdle")
 			local rogueEvent = ai and ai:FindFirstChild("RogueEvent")
 			local roguePick = ai and ai:FindFirstChild("RoguePick")
 			if not (rogueEvent and roguePick) then return end
 			rogueConn = rogueEvent.OnClientEvent:Connect(function(payload)
-				if Core.Flags.AutoRoguePick and type(payload) == "table" and payload.t == "offers" then
-					task.spawn(handleRogueOffers, payload, roguePick)
+				if type(payload) ~= "table" then return end
+				if payload.t == "offers" then
+					lastRoguePayload = payload
+					if Core.Flags.AutoRoguePick then
+						task.spawn(handleRogueOffers, payload, roguePick)
+					end
 				end
 			end)
+			if Core.Flags.AutoRoguePick and lastRoguePayload then
+				task.spawn(handleRogueOffers, lastRoguePayload, roguePick)
+			end
 		end
 	end
 
