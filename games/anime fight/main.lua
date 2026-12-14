@@ -6324,24 +6324,36 @@ local function main()
 		local ROGUE_TIER_ORDER = { Common = 1, Rare = 2, Epic = 3, Legendary = 4, Mythic = 5 }
 		local ROGUE_MUT_MULT = { Silver = 1.3, Gold = 1.75, Diamond = 2.5, Shadow = 3.125 }
 		local ROGUE_RELIC_META = {
-			PhoenixFeather = { base = 86000, tierW = 4000, sub = 50 },
-			VeteransBond = { base = 77000, tierW = 4500, sub = 45 },
-			Momentum = { base = 76000, tierW = 4500, sub = 40 },
-			WarChest = { base = 75000, tierW = 4500, sub = 35 },
-			LuckyCoin = { base = 74000, tierW = 4000, sub = 30, lateBase = 56000 },
-			IronWall = { base = 58000, tierW = 4000, sub = 28, lateBase = 72000 },
-			TrainingRegimen = { base = 58000, tierW = 3500, sub = 22 },
+			PhoenixFeather = { base = 90000, tierW = 4000, sub = 50 },
+			VeteransBond = { base = 80000, tierW = 4500, sub = 45 },
+			Momentum = { base = 78000, tierW = 4500, sub = 40 },
+			WarChest = { base = 76000, tierW = 4500, sub = 35 },
+			IronWall = { base = 68000, tierW = 4500, sub = 32, lateBase = 84000 },
+			LuckyCoin = { base = 74000, tierW = 4000, sub = 30, lateBase = 52000 },
+			TrainingRegimen = { base = 60000, tierW = 3500, sub = 22 },
 			GamblersDice = { base = 56000, tierW = 3500, sub = 18 },
-			LoneWolf = { base = 54000, tierW = 3500, sub = 12 },
-			GlassCannon = { base = 58000, tierW = 3000, sub = 8, lateBase = 36000, riskyLate = true },
+			LoneWolf = { base = 52000, tierW = 3500, sub = 12 },
+			GlassCannon = { base = 30000, tierW = 2000, sub = 5, risky = true },
 		}
 		local ROGUE_BLESSING_SUB = {
-			Might = 50, Leech = 48, Haste = 45, Ferocity = 42, Bulwark = 38,
-			Vigor = 35, Renewal = 32, Focus = 28, Evasion = 24, Insight = 10,
+			Leech = 55, Might = 50, Bulwark = 48, Haste = 45, Vigor = 44,
+			Ferocity = 42, Renewal = 40, Focus = 28, Evasion = 24, Insight = 10,
 		}
 		local rogueConn = nil
 		local rogueBusy = false
 		local lastRoguePayload = nil
+		local rogueOfferCount = 0
+		local rogueRunHistory = {}
+
+		local function saveRogueHistory(entry)
+			table.insert(rogueRunHistory, entry)
+			if #rogueRunHistory > 120 then table.remove(rogueRunHistory, 1) end
+			if type(writefile) == "function" then
+				pcall(function()
+					writefile("kuykuy_rogue_history.json", HttpService:JSONEncode(rogueRunHistory))
+				end)
+			end
+		end
 
 		local ROGUE_ROLE_MAP = {
 			Healer = "Support", Buffer = "Support", Commander = "Support", Controller = "Support",
@@ -6445,9 +6457,9 @@ local function main()
 			elseif kind == "Relic" then
 				local info = ROGUE_RELIC_META[tostring(offer.id or "")] or matchRogueSub(offer.title, ROGUE_RELIC_META)
 				if info then
-					local baseVal = (w >= 25 and info.lateBase) or info.base
+					local baseVal = (w >= 20 and info.lateBase) or info.base
 					score = baseVal + (tierIdx * info.tierW) + info.sub
-					if info.riskyLate and w >= 30 then isBottom3 = true end
+					if info.risky then isBottom3 = true end
 				else
 					score = 56000 + (tierIdx * 3500)
 				end
@@ -6484,7 +6496,8 @@ local function main()
 						reason = string.format("Recruit %s [%s/%s] ★อัปเกรดใหญ่ > แทน %s [%s]", tostring(offer.unitName), offerRarity, offerRole, tostring(weakest.name), tostring(weakest.rarity))
 					elseif weakest and diff == 1 then
 						swapUid = tostring(weakest.uid)
-						score = 66000 + (tierIdx * 3500) + offerRarityIdx
+						local highRarityBoost = (offerRarityIdx >= 6) and 18000 or 0
+						score = 66000 + highRarityBoost + (tierIdx * 3500) + offerRarityIdx
 						reason = string.format("Recruit %s [%s/%s] > แทน %s [%s]", tostring(offer.unitName), offerRarity, offerRole, tostring(weakest.name), tostring(weakest.rarity))
 					else
 						swapUid = weakest and tostring(weakest.uid) or nil
@@ -6513,22 +6526,36 @@ local function main()
 			local offers = payload.offers
 			if type(offers) ~= "table" or #offers == 0 then rogueBusy = false return end
 
-			local wave = tonumber(payload.wave or (payload.roster and payload.roster.wave)) or 1
+			if payload.starter then
+				rogueOfferCount = 1
+				rogueRunHistory = {}
+			else
+				rogueOfferCount = rogueOfferCount + 1
+			end
+
+			local rawWave = tonumber(payload.wave or (payload.roster and payload.roster.wave))
+			local wave = rawWave or rogueOfferCount
 			local ranked = {}
 			for _, o in ipairs(offers) do
 				table.insert(ranked, evalRogueOffer(o, payload.roster, wave))
 			end
 			table.sort(ranked, function(a, b) return a.score > b.score end)
 
+			local offerSummary = {}
+			for _, item in ipairs(ranked) do
+				table.insert(offerSummary, { kind = item.offer.kind, tier = item.offer.tier, title = item.offer.title or item.offer.unitName, score = item.score, reason = item.reason })
+			end
+
 			local canReroll = Core.Flags.AutoRogueReroll and (not payload.starter) and ((tonumber(payload.roster and payload.roster.rerolls) or 0) > 0)
 			local allBottom3 = true
 			for _, item in ipairs(ranked) do
 				if not item.isBottom3 then allBottom3 = false break end
 			end
-			local weakMidLate = (wave >= 15) and ranked[1] and (ranked[1].score < 65000)
+			local weakMidLate = (wave >= 15) and ranked[1] and (ranked[1].score < 68000)
 
 			if canReroll and (allBottom3 or weakMidLate) then
 				logAction("ROGUE", string.format("W%d ของไม่แรงพอ (Top=%d) → รีโรล (เหลือ %d)", wave, ranked[1] and ranked[1].score or 0, tonumber(payload.roster.rerolls) or 0), true)
+				saveRogueHistory({ wave = wave, action = "Reroll", rerolls = tonumber(payload.roster.rerolls) or 0, offers = offerSummary })
 				rogueBusy = false
 				local ok, res, err = Net.Invoke(roguePick, "Reroll")
 				if not ok or res == false then
@@ -6544,6 +6571,7 @@ local function main()
 			local best = ranked[1]
 			if best then
 				logAction("ROGUE", string.format("W%d เลือก: %s (Score=%d)", wave, best.reason, best.score), true)
+				saveRogueHistory({ wave = wave, action = "Pick", picked = best.reason, score = best.score, offers = offerSummary })
 				local ok, res, err = Net.Invoke(roguePick, best.offer.id, best.swapUid)
 				if not ok or res == false then
 					logAction("ROGUE", "เลือกการ์ดไม่สำเร็จ: " .. tostring(err or res), true)
